@@ -41,6 +41,6 @@ final class CompanyPolicy
 
     public static function storefrontSummary(): string
     {
-        return 'No returns on opened items. Returns, credits, exchanges, and expiration claims must be made within 30 days of delivery.';
+        return 'No returns on opened items. Returns, credits, exchanges, and expiration claims must be made within 30 days of delivery. Payment is due upon delivery. All customers are responsible for returned check fees of up to $50.';
     }
 }

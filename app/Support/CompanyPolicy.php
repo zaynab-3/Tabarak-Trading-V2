@@ -17,6 +17,8 @@ final class CompanyPolicy
             'No returns on opened items.',
             'Final sale: no returns, credits, swaps, or exchanges are accepted after 30 days from delivery.',
             'Tabarak Trading LLC is not responsible for product expiration or shelf-life issues reported more than 30 days after delivery.',
+            'Payment is due upon delivery.',
+            'All customers are responsible for returned check fees of up to $50.',
             'Business closure, dissolution, or a bankruptcy filing does not by itself cancel amounts lawfully due. Bankruptcy-related rights and obligations remain subject to applicable law.',
         ]);
     }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, LoaderCircle, Search, Send, ShieldCheck } from '@lucide/vue';
-import { computed, reactive, ref } from 'vue';
+import { ArrowLeft, LoaderCircle, Search, Send, ShieldCheck, Trash2 } from '@lucide/vue';
+import { computed, reactive, ref, watch } from 'vue';
 import AiAnalyzerStatus from '@/Components/Admin/AiAnalyzerStatus.vue';
 import ImportAnalysisCard from '@/Components/Admin/ImportAnalysisCard.vue';
 import ConfirmDialog from '@/Components/Shared/ConfirmDialog.vue';
@@ -24,7 +24,11 @@ const filter = ref<'all' | 'unpublished' | 'priced' | 'published' | 'missing'>(r
 const confirming = ref(false);
 const quantityCommand = ref({ value: false, revision: 0 });
 const rowBusy = reactive<Record<number, boolean>>({});
-const anyRowBusy = computed(() => Object.values(rowBusy).some(Boolean));
+const anyRowBusy = computed(() => (props.batch.items ?? []).some(item => rowBusy[item.id]));
+const selected = ref<number[]>([]);
+const bulkDelete = useForm<{ ids: number[] }>({ ids: [] });
+const confirmingDelete = ref(false);
+const setSelected = (id: number, checked: boolean) => { selected.value = checked ? [...new Set([...selected.value, id])] : selected.value.filter(value => value !== id); };
 const setAllQuantity = (event: Event) => {
     const target = event.target as HTMLSelectElement;
     if (target.value === '') return;
@@ -45,7 +49,7 @@ const validLaterPrice = (value: string | number | undefined) => /^\d+(?:\.\d{1,2
 const laterDrafts = computed(() => missing.value.filter(item => validLaterPrice(laterPrices[item.id])).map(item => ({ id: item.id, unit_price: laterPrices[item.id] })));
 const invalidLaterPrice = computed(() => missing.value.some(item => String(laterPrices[item.id] ?? '').trim() !== '' && !validLaterPrice(laterPrices[item.id])));
 const savePrices = () => {
-    if (priceForm.processing || batchForm.processing || anyRowBusy.value || invalidLaterPrice.value || !laterDrafts.value.length) return;
+    if (bulkDelete.processing || priceForm.processing || batchForm.processing || anyRowBusy.value || invalidLaterPrice.value || !laterDrafts.value.length) return;
     priceForm.items = laterDrafts.value.slice(0, 250);
     const saved = priceForm.items.map(item => item.id);
     priceForm.patch(route('admin.imports.prices.update', props.batch.id), {
@@ -74,8 +78,28 @@ const isVisible = (item: ImportItem) => {
     return !needle || [item.id, item.suggested_name, item.suggested_brand, item.suggested_category, drafts[item.id]?.name, drafts[item.id]?.sku, item.suggested_metadata?.flavor].some(value => String(value ?? '').toLowerCase().includes(needle));
 };
 const visibleCount = computed(() => items.value.filter(isVisible).length);
+const visibleDeletable = computed(() => unpublished.value.filter(isVisible).map(item => item.id));
+const selectedVisible = computed(() => selected.value.filter(id => visibleDeletable.value.includes(id)));
+const allSelected = computed(() => visibleDeletable.value.length > 0 && selectedVisible.value.length === visibleDeletable.value.length);
+const toggleAll = () => { selected.value = allSelected.value ? [] : visibleDeletable.value.slice(0, 250); };
+watch([filter, query], () => { selected.value = []; });
+watch(() => items.value.map(item => item.id), ids => {
+    const live = new Set(ids);
+    for (const id of Object.keys(rowBusy).map(Number)) if (!live.has(id)) delete rowBusy[id];
+    for (const id of Object.keys(drafts).map(Number)) if (!live.has(id)) delete drafts[id];
+    selected.value = selected.value.filter(id => live.has(id));
+});
+const destroySelected = () => {
+    if (bulkDelete.processing || batchForm.processing || priceForm.processing || anyRowBusy.value || !selectedVisible.value.length) return;
+    bulkDelete.ids = selectedVisible.value.slice(0, 250);
+    bulkDelete.post(route('admin.imports.items.destroy-many', props.batch.id), {
+        preserveScroll: true,
+        onSuccess: () => { selected.value = []; bulkDelete.reset(); },
+        onFinish: () => { confirmingDelete.value = false; },
+    });
+};
 const publishPriced = () => {
-    if (batchForm.processing || priceForm.processing || anyRowBusy.value || !publishing.value.length) return;
+    if (bulkDelete.processing || batchForm.processing || priceForm.processing || anyRowBusy.value || !publishing.value.length) return;
     batchForm.items = publishing.value;
     const hasMissing = publishingMissingCount.value > 0;
     confirming.value = false;
@@ -111,7 +135,7 @@ useImportBatchPolling(
                 <p class="mt-1 text-xs text-slate-500">{{ batch.processed_items }} of {{ batch.total_items }} analyzed · {{ batch.approved_items }} published</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <div :class="{ 'pointer-events-none opacity-50': batchForm.processing || anyRowBusy }"><ReanalyzeImportBatchButton v-if="canReanalyze" :batch-id="batch.id" /></div>
+                <div :class="{ 'pointer-events-none opacity-50': bulkDelete.processing || batchForm.processing || anyRowBusy }"><ReanalyzeImportBatchButton v-if="canReanalyze" :batch-id="batch.id" /></div>
                 <Link :href="route('admin.imports.index')" class="btn-secondary !min-h-9 !px-3 !py-1 text-xs"><ArrowLeft class="size-4" /> All batches</Link>
             </div>
         </div>
@@ -143,18 +167,27 @@ useImportBatchPolling(
                     <option value="published">Published</option>
                     <option value="missing">Missing prices ({{ missing.length }})</option>
                 </select>
-                <select v-if="filter !== 'missing'" aria-label="Set open quantity for all items" class="field-input import-filter !min-h-10 !w-auto max-w-full" :disabled="batchForm.processing || anyRowBusy" @change="setAllQuantity">
+                <select v-if="filter !== 'missing'" aria-label="Set open quantity for all items" class="field-input import-filter !min-h-10 !w-auto max-w-full" :disabled="bulkDelete.processing || batchForm.processing || anyRowBusy" @change="setAllQuantity">
                     <option value="">Set quantity for all</option>
                     <option value="open">Open quantity for all</option>
                     <option value="closed">Clear open quantity</option>
                 </select>
-                <button v-if="filter === 'missing'" type="button" class="btn-primary import-bulk !min-h-10 !px-4 !py-2 text-xs" :disabled="priceForm.processing || batchForm.processing || anyRowBusy || invalidLaterPrice || !laterDrafts.length" @click="savePrices">
+                <button v-if="filter === 'missing'" type="button" class="btn-primary import-bulk !min-h-10 !px-4 !py-2 text-xs" :disabled="bulkDelete.processing || priceForm.processing || batchForm.processing || anyRowBusy || invalidLaterPrice || !laterDrafts.length" @click="savePrices">
                     {{ priceForm.processing ? 'Saving…' : 'Save prices (' + Math.min(laterDrafts.length, 250) + ')' }}
                 </button>
-                <button v-else type="button" class="btn-primary import-bulk !min-h-10 !px-4 !py-2 text-xs" :disabled="batchForm.processing || priceForm.processing || anyRowBusy || !publishing.length" @click="confirming = true">
+                <button v-else type="button" class="btn-primary import-bulk !min-h-10 !px-4 !py-2 text-xs" :disabled="bulkDelete.processing || batchForm.processing || priceForm.processing || anyRowBusy || !publishing.length" @click="confirming = true">
                     <Send class="size-4" /> {{ batchForm.processing ? 'Publishing…' : 'Publish all ready (' + publishing.length + ')' }}
                 </button>
             </div>
+            <div v-if="filter !== 'missing' && visibleDeletable.length" class="flex flex-wrap items-center gap-3 border-b border-tabarak-line bg-white px-4 py-2">
+                <label class="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-slate-600">
+                    <input type="checkbox" class="size-5 rounded border-tabarak-line" :checked="allSelected" :indeterminate="selectedVisible.length > 0 && !allSelected" :disabled="bulkDelete.processing || batchForm.processing || priceForm.processing || anyRowBusy" @change="toggleAll" />
+                    Select visible (up to 250)
+                </label>
+                <span class="text-xs text-slate-500">{{ selectedVisible.length }} selected</span>
+                <button type="button" class="ml-auto inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-40" :disabled="bulkDelete.processing || batchForm.processing || priceForm.processing || anyRowBusy || !selectedVisible.length" @click="confirmingDelete = true"><Trash2 class="size-4" /> Delete selected ({{ Math.min(selectedVisible.length, 250) }})</button>
+            </div>
+            <div v-if="Object.keys(bulkDelete.errors).length" role="alert" class="border-b border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{{ Object.values(bulkDelete.errors).join(' ') }}</div>
             <div class="flex flex-wrap items-center justify-between gap-1 border-b border-tabarak-line bg-tabarak-mist px-3 py-2 text-[11px] font-medium text-slate-600">
                 <span v-if="filter === 'missing'">{{ visibleCount }} shown · {{ laterDrafts.length }} prices entered</span>
                 <span v-else>{{ visibleCount }} shown · {{ priced.length }} priced · {{ unpublished.length }} awaiting publication</span>
@@ -185,11 +218,12 @@ useImportBatchPolling(
                 </div>
             </div>
             <div v-show="filter !== 'missing'" class="import-list-heading border-b border-tabarak-line bg-white px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                <span>Image</span><span>Product / analysis</span><span>Price (USD)</span><span class="text-right">Actions</span>
+                <span></span><span>Image</span><span>Product / analysis</span><span>Price (USD)</span><span class="text-right">Actions</span>
             </div>
-            <ImportAnalysisCard v-for="item in items" v-show="filter !== 'missing' && isVisible(item)" :key="item.id" :item="item" :categories="categories" :batch-busy="priceForm.processing || batchForm.processing || (anyRowBusy && !rowBusy[item.id])" :quantity-command="quantityCommand" @draft="updateDraft" @busy="(id, busy) => rowBusy[id] = busy" />
+            <ImportAnalysisCard v-for="item in items" v-show="filter !== 'missing' && isVisible(item)" :key="item.id" :item="item" :categories="categories" :batch-busy="bulkDelete.processing || priceForm.processing || batchForm.processing || (anyRowBusy && !rowBusy[item.id])" :selected="selected.includes(item.id)" :quantity-command="quantityCommand" @select="setSelected" @draft="updateDraft" @busy="(id, busy) => rowBusy[id] = busy" />
             <p v-if="!visibleCount" class="p-8 text-center text-sm text-slate-500">No items match this view.</p>
         </section>
+        <ConfirmDialog :open="confirmingDelete" title="Delete selected import items?" :description="`Remove ${Math.min(selectedVisible.length, 250)} unpublished items? Unused image files will also be removed. This cannot be undone.`" confirm-label="Delete selected" :processing="bulkDelete.processing" @cancel="confirmingDelete = false" @confirm="destroySelected" />
         <ConfirmDialog :open="confirming" title="Publish products?" :description="`Publish ${publishing.length} products using their current details, including ${publishingMissingCount} without prices? Missing prices can be added afterward. Products without prices cannot be ordered until priced.`" confirm-label="Publish products" tone="warning" :processing="batchForm.processing" @cancel="confirming = false" @confirm="publishPriced" />
     </AdminLayout>
 </template>
@@ -207,7 +241,7 @@ useImportBatchPolling(
 @container import-workspace (min-width: 690px) {
     .import-list-heading {
         display: grid;
-        grid-template-columns: 64px minmax(0, 1fr) 112px 236px;
+        grid-template-columns: 24px 64px minmax(0, 1fr) 112px 236px;
         gap: 14px;
     }
 }

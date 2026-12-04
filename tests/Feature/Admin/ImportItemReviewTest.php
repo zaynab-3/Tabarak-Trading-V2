@@ -373,11 +373,19 @@ class ImportItemReviewTest extends TestCase
         $admin = User::factory()->admin()->create();
         $response = $this->actingAs($admin)->post(route('admin.imports.store'), [
             'name' => 'Bulk delete',
-            'images' => [UploadedFile::fake()->image('delete-one.jpg'), UploadedFile::fake()->image('delete-two.jpg')],
+            'images' => [
+                UploadedFile::fake()->image('delete-one.jpg', 80, 80),
+                UploadedFile::fake()->image('delete-two.jpg', 96, 96),
+            ],
         ], ['Accept' => 'application/json'])->assertCreated();
         $batch = ImportBatch::query()->findOrFail($response->json('batch_id'));
         $items = $batch->items()->orderBy('id')->get();
         $batch->items()->update(['status' => ImportItemStatus::Review->value]);
+
+        // Distinct image bytes are required because StoreMedia deduplicates by checksum.
+        $this->assertNotSame($items[0]->media_id, $items[1]->media_id);
+        $sharedPath = $items[0]->media->path;
+        $orphanPath = $items[1]->media->path;
 
         $other = ImportBatch::query()->create(['created_by' => $admin->id, 'name' => 'Keep shared image']);
         $foreign = $other->items()->create([
@@ -399,6 +407,8 @@ class ImportItemReviewTest extends TestCase
         $this->assertDatabaseHas('import_items', ['id' => $foreign->id]);
         $this->assertDatabaseHas('media', ['id' => $items[0]->media_id]);
         $this->assertDatabaseMissing('media', ['id' => $items[1]->media_id]);
+        $this->assertTrue(Storage::disk('public')->exists($sharedPath));
+        $this->assertFalse(Storage::disk('public')->exists($orphanPath));
 
         $this->actingAs($admin)->delete(route('admin.imports.destroy', $batch))
             ->assertRedirect(route('admin.imports.index'))->assertSessionHasNoErrors();

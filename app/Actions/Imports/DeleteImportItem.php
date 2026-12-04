@@ -3,11 +3,14 @@
 namespace App\Actions\Imports;
 
 use App\Enums\ImportItemStatus;
+use App\Models\ImportBatch;
 use App\Models\ImportItem;
 use App\Models\Media;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use LogicException;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class DeleteImportItem
 {
@@ -15,38 +18,74 @@ class DeleteImportItem
 
     public function handle(ImportItem $item): void
     {
-        if ($item->approved_product_id !== null
-            || ! in_array($item->status, [ImportItemStatus::Review, ImportItemStatus::Failed], true)) {
-            throw new LogicException('Only unpublished review items can be deleted.');
-        }
+        $this->handleMany($item->batch()->firstOrFail(), [$item->id]);
+    }
 
-        $batch = $item->batch()->firstOrFail();
+    /** @param list<int> $ids */
+    public function handleMany(ImportBatch $batch, array $ids): int
+    {
+        return $this->remove($batch, $ids);
+    }
 
-        /** @var array{disk: string, path: string}|null $orphanedFile */
-        $orphanedFile = DB::transaction(function () use ($item): ?array {
-            $media = $item->media()->lockForUpdate()->first();
+    public function deleteBatch(ImportBatch $batch): void
+    {
+        $this->remove($batch, null);
+    }
 
-            $item->delete();
+    /** @param list<int>|null $ids Null means delete the entire unpublished batch. */
+    private function remove(ImportBatch $batch, ?array $ids): int
+    {
+        [$count, $files] = DB::transaction(function () use ($batch, $ids): array {
+            $batch = ImportBatch::query()->lockForUpdate()->findOrFail($batch->id);
+            $items = $batch->items()
+                ->when($ids !== null, fn ($query) => $query->whereIn('id', $ids))
+                ->orderBy('id')->lockForUpdate()->get();
 
-            if (! $media || $this->isReferenced($media)) {
-                return null;
+            if ($ids !== null && $items->count() !== count($ids)) {
+                throw ValidationException::withMessages(['ids' => 'Some selected items are no longer in this batch. Refresh and try again.']);
             }
 
-            $file = [
-                'disk' => $media->disk,
-                'path' => $media->path,
-            ];
+            foreach ($items as $item) {
+                $allowed = $ids === null
+                    ? [ImportItemStatus::Review, ImportItemStatus::Failed, ImportItemStatus::Rejected]
+                    : [ImportItemStatus::Review, ImportItemStatus::Failed];
+                if ($item->approved_product_id !== null || ! in_array($item->status, $allowed, true)) {
+                    throw ValidationException::withMessages(['ids' => 'Published or actively processing items cannot be deleted here.']);
+                }
+            }
 
-            $media->delete();
+            $mediaIds = $items->pluck('media_id')->unique()->sort()->values();
+            $media = Media::query()->whereIn('id', $mediaIds)->orderBy('id')->lockForUpdate()->get();
+            foreach ($items as $item) {
+                $item->delete();
+            }
 
-            return $file;
-        });
+            $files = [];
+            foreach ($media as $image) {
+                if (! $this->isReferenced($image)) {
+                    $files[] = ['disk' => $image->disk, 'path' => $image->path];
+                    $image->delete();
+                }
+            }
 
-        $this->refreshProgress->handle($batch);
+            if ($ids === null) {
+                $batch->delete();
+            } else {
+                $this->refreshProgress->handle($batch);
+            }
 
-        if ($orphanedFile) {
-            Storage::disk($orphanedFile['disk'])->delete($orphanedFile['path']);
+            return [$items->count(), $files];
+        }, 3);
+
+        foreach ($files as $file) {
+            try {
+                Storage::disk($file['disk'])->delete($file['path']);
+            } catch (Throwable $exception) {
+                Log::warning('Import media file cleanup failed.', ['path' => $file['path'], 'exception' => $exception::class]);
+            }
         }
+
+        return $count;
     }
 
     private function isReferenced(Media $media): bool

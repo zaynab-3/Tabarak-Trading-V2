@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { ArrowRight, ShieldCheck } from '@lucide/vue';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import { ArrowRight, ShieldCheck, Trash2 } from '@lucide/vue';
+import { ref } from 'vue';
+import ConfirmDialog from '@/Components/Shared/ConfirmDialog.vue';
 import AiAnalyzerStatus from '@/Components/Admin/AiAnalyzerStatus.vue';
 import BulkImportUploader from '@/Components/Admin/BulkImportUploader.vue';
 import DataTable from '@/Components/Admin/DataTable.vue';
@@ -12,6 +14,15 @@ import type { ImportBatch, ImportConfiguration, Paginated } from '@/types/catalo
 import { formatDate } from '@/Utils/format';
 
 defineProps<{ batches: Paginated<ImportBatch>; importConfig: ImportConfiguration }>();
+const deleteForm = useForm({});
+const deleting = ref<ImportBatch | null>(null);
+const destroyBatch = () => {
+    if (!deleting.value || deleting.value.has_protected_items || deleteForm.processing) return;
+    deleteForm.delete(route('admin.imports.destroy', deleting.value.id), {
+        preserveScroll: true,
+        onFinish: () => { deleting.value = null; },
+    });
+};
 </script>
 
 <template>
@@ -38,6 +49,7 @@ defineProps<{ batches: Paginated<ImportBatch>; importConfig: ImportConfiguration
             <h2 class="admin-section-title">Import history</h2>
             <span class="text-xs font-semibold text-slate-400">{{ batches.total }} batches</span>
         </div>
+        <p v-if="Object.keys(deleteForm.errors).length" role="alert" class="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{{ Object.values(deleteForm.errors).join(' ') }}</p>
         <DataTable label="Import batches">
             <thead class="text-xs uppercase tracking-wider text-slate-500">
                 <tr>
@@ -65,10 +77,12 @@ defineProps<{ batches: Paginated<ImportBatch>; importConfig: ImportConfiguration
                         <Link :href="route('admin.imports.show', batch.id)" class="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-sm font-bold text-tabarak-blue hover:text-tabarak-orange">
                             Review <ArrowRight class="size-4" />
                         </Link>
+                        <button type="button" class="inline-flex size-11 items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:border-transparent disabled:text-slate-300" :disabled="!!batch.has_protected_items || deleteForm.processing" :title="batch.has_protected_items ? 'Published or processing items protect this batch' : 'Delete batch'" :aria-label="'Delete batch ' + batch.id" @click="deleting = batch"><Trash2 class="size-4" /></button>
                     </td>
                 </tr>
             </tbody>
         </DataTable>
         <div class="mt-8"><Pagination :links="batches.links" /></div>
+        <ConfirmDialog :open="deleting !== null" title="Delete import batch?" :description="`Delete ${deleting?.name || 'this batch'} and all its unpublished items? Unused images will also be removed. Published and processing items are protected.`" confirm-label="Delete batch" :processing="deleteForm.processing" @cancel="deleting = null" @confirm="destroyBatch" />
     </AdminLayout>
 </template>

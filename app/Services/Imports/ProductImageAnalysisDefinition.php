@@ -24,6 +24,8 @@ class ProductImageAnalysisDefinition
             'For category, choose exactly one value from this existing category list: '.json_encode($availableCategories, JSON_UNESCAPED_UNICODE).'.',
             'Never invent, rename, broaden, or create a category. Return category as null when no listed category is a confident match.',
             'Use null when a value is not visible or uncertain; do not invent details.',
+            'Write metadata.description as a concise, customer-facing English product description using only visible facts, not a transcription of packaging or advertising slogans.',
+            'Missing optional brand, weight, barcode, SKU or pack quantity should be left null without a warning solely for its absence. Reserve warnings for genuine ambiguity, conflicting information, uncertain identification or translation problems.',
             'The result is only an admin draft and will be reviewed by a human.',
         ]);
     }

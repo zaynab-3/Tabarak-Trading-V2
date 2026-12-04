@@ -34,30 +34,36 @@ class GeminiProductImageAnalyzer implements ProductImageAnalyzerInterface
         }
 
         $model = (string) config('imports.gemini.model');
-        $response = Http::baseUrl(rtrim((string) config('imports.gemini.base_url'), '/'))
-            ->withHeaders(['x-goog-api-key' => $apiKey])
-            ->acceptJson()
-            ->asJson()
-            ->timeout((int) config('imports.gemini.timeout'))
-            ->post('/models/'.rawurlencode($model).':generateContent', [
-                'contents' => [[
-                    'role' => 'user',
-                    'parts' => [
-                        ['text' => $this->definition->prompt()],
-                        [
-                            'inline_data' => [
-                                'mime_type' => $image->mime_type,
-                                'data' => base64_encode($contents),
-                            ],
-                        ],
+        $payload = [
+        'contents' => [[
+            'role' => 'user',
+            'parts' => [
+                ['text' => $this->definition->prompt()],
+                [
+                    'inline_data' => [
+                        'mime_type' => $image->mime_type,
+                        'data' => base64_encode($contents),
                     ],
-                ]],
-                'generationConfig' => [
-                    'temperature' => 0.1,
-                    'responseMimeType' => 'application/json',
-                    'responseJsonSchema' => $this->definition->schema(),
                 ],
-            ]);
+            ],
+        ]],
+        'generationConfig' => [
+            'temperature' => 0.1,
+            'responseMimeType' => 'application/json',
+            'responseJsonSchema' => $this->definition->schema(),
+        ],
+    ];
+
+        $response = app(GeminiVisionRetry::class)->send(
+            fn (int $timeout) => Http::baseUrl(rtrim((string) config('imports.gemini.base_url'), '/'))
+                ->withHeaders(['x-goog-api-key' => $apiKey])
+                ->acceptJson()
+                ->asJson()
+                ->connectTimeout(min(5, $timeout))
+                ->timeout($timeout)
+                ->post('/models/'.rawurlencode($model).':generateContent', $payload),
+            (int) config('imports.gemini.timeout'),
+        );
 
         if ($response->failed()) {
             Log::warning('Gemini image analysis request rejected', [

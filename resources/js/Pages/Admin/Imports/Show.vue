@@ -28,7 +28,10 @@ const anyRowBusy = computed(() => (props.batch.items ?? []).some(item => rowBusy
 const selected = ref<number[]>([]);
 const bulkDelete = useForm<{ ids: number[] }>({ ids: [] });
 const confirmingDelete = ref(false);
-const setSelected = (id: number, checked: boolean) => { selected.value = checked ? [...new Set([...selected.value, id])] : selected.value.filter(value => value !== id); };
+const setSelected = (id: number, checked: boolean) => {
+    if (checked && selected.value.length >= 250) return;
+    selected.value = checked ? [...new Set([...selected.value, id])] : selected.value.filter(value => value !== id);
+};
 const setAllQuantity = (event: Event) => {
     const target = event.target as HTMLSelectElement;
     if (target.value === '') return;
@@ -80,7 +83,7 @@ const isVisible = (item: ImportItem) => {
 const visibleCount = computed(() => items.value.filter(isVisible).length);
 const visibleDeletable = computed(() => unpublished.value.filter(isVisible).map(item => item.id));
 const selectedVisible = computed(() => selected.value.filter(id => visibleDeletable.value.includes(id)));
-const allSelected = computed(() => visibleDeletable.value.length > 0 && selectedVisible.value.length === visibleDeletable.value.length);
+const allSelected = computed(() => visibleDeletable.value.length > 0 && selectedVisible.value.length === Math.min(250, visibleDeletable.value.length));
 const toggleAll = () => { selected.value = allSelected.value ? [] : visibleDeletable.value.slice(0, 250); };
 watch([filter, query], () => { selected.value = []; });
 watch(() => items.value.map(item => item.id), ids => {
@@ -220,7 +223,7 @@ useImportBatchPolling(
             <div v-show="filter !== 'missing'" class="import-list-heading border-b border-tabarak-line bg-white px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
                 <span></span><span>Image</span><span>Product / analysis</span><span>Price (USD)</span><span class="text-right">Actions</span>
             </div>
-            <ImportAnalysisCard v-for="item in items" v-show="filter !== 'missing' && isVisible(item)" :key="item.id" :item="item" :categories="categories" :batch-busy="bulkDelete.processing || priceForm.processing || batchForm.processing || (anyRowBusy && !rowBusy[item.id])" :selected="selected.includes(item.id)" :quantity-command="quantityCommand" @select="setSelected" @draft="updateDraft" @busy="(id, busy) => rowBusy[id] = busy" />
+            <ImportAnalysisCard v-for="item in items" v-show="filter !== 'missing' && isVisible(item)" :key="item.id" :item="item" :categories="categories" :batch-busy="bulkDelete.processing || priceForm.processing || batchForm.processing || (anyRowBusy && !rowBusy[item.id])" :selected="selected.includes(item.id)" :selection-full="selected.length >= 250" :quantity-command="quantityCommand" @select="setSelected" @draft="updateDraft" @busy="(id, busy) => rowBusy[id] = busy" />
             <p v-if="!visibleCount" class="p-8 text-center text-sm text-slate-500">No items match this view.</p>
         </section>
         <ConfirmDialog :open="confirmingDelete" title="Delete selected import items?" :description="`Remove ${Math.min(selectedVisible.length, 250)} unpublished items? Unused image files will also be removed. This cannot be undone.`" confirm-label="Delete selected" :processing="bulkDelete.processing" @cancel="confirmingDelete = false" @confirm="destroySelected" />

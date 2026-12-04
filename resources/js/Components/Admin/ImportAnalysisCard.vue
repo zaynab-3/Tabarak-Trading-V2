@@ -6,7 +6,7 @@ import StatusBadge from '@/Components/Admin/StatusBadge.vue';
 import ConfirmDialog from '@/Components/Shared/ConfirmDialog.vue';
 import type { ImportItem, ImportPublishDraft, TaxonomyRef } from '@/types/catalogue';
 
-const props = defineProps<{ item: ImportItem; categories: TaxonomyRef[]; batchBusy?: boolean; selected?: boolean; quantityCommand?: { value: boolean; revision: number } }>();
+const props = defineProps<{ item: ImportItem; categories: TaxonomyRef[]; batchBusy?: boolean; selected?: boolean; selectionFull?: boolean; quantityCommand?: { value: boolean; revision: number } }>();
 const emit = defineEmits<{ draft: [id: number, draft: ImportPublishDraft | null]; busy: [id: number, busy: boolean]; select: [id: number, selected: boolean] }>();
 
 const reviewDialog = ref<HTMLDialogElement | null>(null);
@@ -139,7 +139,7 @@ const confidenceLabel = (confidence: string | null) => {
 <template>
     <article class="import-row border-b border-tabarak-line bg-white last:border-b-0" :class="{ '!bg-slate-50': selected }">
         <div class="flex justify-center">
-            <input v-if="canDelete" type="checkbox" class="size-5 rounded border-tabarak-line text-tabarak-blue" :aria-label="'Select item ' + item.id" :checked="selected" :disabled="batchBusy || form.processing || deleteForm.processing" @change="emit('select', item.id, ($event.target as HTMLInputElement).checked)" />
+            <input v-if="canDelete" type="checkbox" class="size-5 rounded border-tabarak-line text-tabarak-blue" :aria-label="'Select item ' + item.id" :checked="selected" :disabled="batchBusy || form.processing || deleteForm.processing || (selectionFull && !selected)" @change="emit('select', item.id, ($event.target as HTMLInputElement).checked)" />
         </div>
         <button type="button" class="import-thumbnail rounded-lg bg-tabarak-mist p-1" :disabled="!canReview || batchBusy" :aria-label="'Review image for item ' + item.id" @click="openReview">
             <img :src="item.media.url" :alt="item.media.alt_text || 'Import image ' + item.id" loading="lazy" decoding="async" class="h-full w-full object-contain" />

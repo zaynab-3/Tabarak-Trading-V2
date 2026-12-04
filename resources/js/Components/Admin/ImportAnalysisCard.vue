@@ -43,7 +43,7 @@ const suggestedFormValues = () => {
         pack_quantity: detectedPackQuantity(),
         sku: metadata?.sku ?? '',
         short_description: metadata?.description?.slice(0, 500) ?? '',
-        description: metadata?.detected_text ? `Visible package text: ${metadata.detected_text}`.slice(0, 10000) : '',
+        description: '',
         weight_value: weight ? Number(weight[1].replace(',', '.')) : '',
         weight_unit: weight?.[2]?.toLowerCase() ?? '',
     };
@@ -308,8 +308,9 @@ const confidenceLabel = (confidence: string | null) => {
                                 <span v-if="form.errors.short_description" class="mt-1 block text-xs text-red-600">{{ form.errors.short_description }}</span>
                             </label>
                             <label class="block">
-                                <span class="field-label">Description / Package text</span>
-                                <textarea v-model="form.description" class="field-input min-h-24" maxlength="10000" placeholder="Optional"></textarea>
+                                <span class="field-label">Additional product details (optional)</span>
+                                <textarea v-model="form.description" class="field-input min-h-24" maxlength="10000" placeholder="Add useful details in English if needed"></textarea>
+                                <p class="mt-1 text-xs text-slate-500">The short description is shown to customers. Raw package text stays in AI analysis for reference.</p>
                                 <span v-if="form.errors.description" class="mt-1 block text-xs text-red-600">{{ form.errors.description }}</span>
                             </label>
 

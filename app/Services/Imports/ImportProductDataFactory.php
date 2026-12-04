@@ -42,7 +42,7 @@ class ImportProductDataFactory
                 : (filled($metadata['description'] ?? null) ? Str::limit(trim((string) $metadata['description']), 500, '') : null),
             'description' => array_key_exists('description', $overrides)
                 ? $overrides['description']
-                : (filled($metadata['detected_text'] ?? null) ? "Visible package text: ".trim((string) $metadata['detected_text']) : null),
+                : null,
             'weight_value' => array_key_exists('weight_value', $overrides) ? $overrides['weight_value'] : $weightValue,
             'weight_unit' => array_key_exists('weight_unit', $overrides) ? $overrides['weight_unit'] : $weightUnit,
             'unit_price' => $overrides['unit_price'] ?? null,

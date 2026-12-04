@@ -55,11 +55,12 @@ Route::prefix($adminPrefix)->name('admin.')->group(function () {
 
         Route::put('/media/order', [MediaOrderController::class, 'update'])->name('media.order.update');
         Route::resource('media', MediaController::class)->only(['index', 'store', 'update', 'destroy']);
-        Route::resource('imports', ImportBatchController::class)->parameters(['imports' => 'importBatch'])->only(['index', 'store', 'show']);
+        Route::resource('imports', ImportBatchController::class)->parameters(['imports' => 'importBatch'])->only(['index', 'store', 'show', 'destroy']);
         Route::post('/imports/{importBatch}/images', [ImportBatchImageController::class, 'store'])->name('imports.images.store');
         Route::post('/imports/{importBatch}/analysis', [ImportBatchAnalysisController::class, 'store'])->name('imports.analysis.store');
         Route::patch('/imports/{importBatch}/prices', [ImportBatchPublicationController::class, 'prices'])->name('imports.prices.update');
         Route::post('/imports/{importBatch}/publish', [ImportBatchPublicationController::class, 'store'])->name('imports.publish.store');
+        Route::post('/imports/{importBatch}/items/delete', [ImportItemController::class, 'destroyMany'])->name('imports.items.destroy-many');
         Route::delete('/imports/{importBatch}/items/{importItem}', [ImportItemController::class, 'destroy'])->name('imports.items.destroy');
         Route::post('/imports/{importBatch}/items/{importItem}/publish', [ImportItemPublicationController::class, 'store'])->name('imports.items.publish.store');
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');

@@ -16,6 +16,7 @@ class ProductImageAnalysisDefinition
             'Analyze this single wholesale food product image.',
             'Read the visible package label carefully and identify the exact product, regardless of the source language.',
             'Return all descriptive product information in clear natural English, including the product name, flavor, packaging, description, useful detected label text, and warnings. Translate non-English labels directly into English within this same response; keep already-English text in English.',
+            'Set metadata.requires_translation to true if any returned name, detected_text, description, flavor or packaging still contains untranslated non-English text, including languages written with Latin letters; otherwise false.',
             'Preserve brand names and trademarks rather than translating their meaning. Prefer the official Latin-script brand spelling when visible; otherwise retain the original brand identity. Do not invent an English brand name.',
             'Preserve SKU and barcode characters exactly, and preserve numerical quantities, net weights and units without conversion or guessing.',
             'Also extract brand, net weight, visible SKU/barcode text, flavor, packaging, pack quantity, and useful label text.',
@@ -42,6 +43,7 @@ class ProductImageAnalysisDefinition
                 'metadata' => [
                     'type' => 'object',
                     'properties' => [
+                        'requires_translation' => ['type' => 'boolean', 'description' => 'True if any descriptive output still requires English translation, including Latin-script languages.'],
                         'detected_text' => $nullableString + ['description' => 'Useful visible label text in English, preserving identifiers and quantities.'],
                         'sku' => $nullableString,
                         'barcode' => $nullableString,
@@ -50,7 +52,7 @@ class ProductImageAnalysisDefinition
                         'pack_quantity' => $nullableString,
                         'description' => $nullableString + ['description' => 'Accurate English description based only on visible product information.'],
                     ],
-                    'required' => ['detected_text', 'sku', 'barcode', 'flavor', 'packaging', 'pack_quantity', 'description'],
+                    'required' => ['detected_text', 'sku', 'barcode', 'flavor', 'packaging', 'pack_quantity', 'description', 'requires_translation'],
                     'additionalProperties' => false,
                 ],
                 'confidence' => [

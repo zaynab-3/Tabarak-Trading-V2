@@ -14,6 +14,8 @@ return [
         'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
         'model' => env('GEMINI_VISION_MODEL', 'gemini-3.5-flash-lite'),
         'timeout' => (int) env('GEMINI_VISION_TIMEOUT', 90),
+        'translation_api_key' => env('GEMINI_TRANSLATION_API_KEY'),
+        'translation_model' => env('GEMINI_TRANSLATION_MODEL', env('GEMINI_VISION_MODEL', 'gemini-3.5-flash-lite')),
     ],
 
     'openai' => [

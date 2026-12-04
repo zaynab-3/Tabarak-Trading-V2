@@ -14,9 +14,12 @@ class ProductImageAnalysisDefinition
 
         return implode(' ', [
             'Analyze this single wholesale food product image.',
-            'Read the visible package label carefully and identify the exact product name.',
+            'Read the visible package label carefully and identify the exact product, regardless of the source language.',
+            'Return all descriptive product information in clear natural English, including the product name, flavor, packaging, description, useful detected label text, and warnings. Translate non-English labels directly into English within this same response; keep already-English text in English.',
+            'Preserve brand names and trademarks rather than translating their meaning. Prefer the official Latin-script brand spelling when visible; otherwise retain the original brand identity. Do not invent an English brand name.',
+            'Preserve SKU and barcode characters exactly, and preserve numerical quantities, net weights and units without conversion or guessing.',
             'Also extract brand, net weight, visible SKU/barcode text, flavor, packaging, pack quantity, and useful label text.',
-            'For brand, return the exact visible brand even when it is new to the catalogue; a new brand may be created only when the admin publishes the product.',
+            'For brand, preserve the visible brand identity even when it is new to the catalogue; a new brand may be created only when the admin publishes the product.',
             'For category, choose exactly one value from this existing category list: '.json_encode($availableCategories, JSON_UNESCAPED_UNICODE).'.',
             'Never invent, rename, broaden, or create a category. Return category as null when no listed category is a confident match.',
             'Use null when a value is not visible or uncertain; do not invent details.',
@@ -32,20 +35,20 @@ class ProductImageAnalysisDefinition
         return [
             'type' => 'object',
             'properties' => [
-                'name' => $nullableString + ['description' => 'Exact product name visible on the package.'],
+                'name' => $nullableString + ['description' => 'Accurate English product name translated from the visible package when needed.'],
                 'brand' => $nullableString + ['description' => 'Brand visible on the package.'],
                 'category' => $nullableString + ['description' => 'Exact category name from the supplied existing list, or null.'],
                 'weight' => $nullableString + ['description' => 'Visible net weight including its unit.'],
                 'metadata' => [
                     'type' => 'object',
                     'properties' => [
-                        'detected_text' => $nullableString,
+                        'detected_text' => $nullableString + ['description' => 'Useful visible label text in English, preserving identifiers and quantities.'],
                         'sku' => $nullableString,
                         'barcode' => $nullableString,
-                        'flavor' => $nullableString,
-                        'packaging' => $nullableString,
+                        'flavor' => $nullableString + ['description' => 'Visible flavor in English.'],
+                        'packaging' => $nullableString + ['description' => 'Visible packaging type in English.'],
                         'pack_quantity' => $nullableString,
-                        'description' => $nullableString,
+                        'description' => $nullableString + ['description' => 'Accurate English description based only on visible product information.'],
                     ],
                     'required' => ['detected_text', 'sku', 'barcode', 'flavor', 'packaging', 'pack_quantity', 'description'],
                     'additionalProperties' => false,

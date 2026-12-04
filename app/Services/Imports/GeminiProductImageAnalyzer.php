@@ -14,7 +14,10 @@ use RuntimeException;
 
 class GeminiProductImageAnalyzer implements ProductImageAnalyzerInterface
 {
-    public function __construct(private readonly ProductImageAnalysisDefinition $definition) {}
+    public function __construct(
+        private readonly ProductImageAnalysisDefinition $definition,
+        private readonly GeminiProductTextTranslator $translator,
+    ) {}
 
     public function analyze(Media $image): ProductImageAnalysisResult
     {
@@ -69,12 +72,14 @@ class GeminiProductImageAnalyzer implements ProductImageAnalyzerInterface
             throw new RuntimeException('The Gemini image analysis request failed.');
         }
 
-        return $this->definition->result($this->decodeAnalysis($response), [
+        $result = $this->definition->result($this->decodeAnalysis($response), [
             'provider' => 'gemini',
             'model' => $response->json('modelVersion', $model),
             'response_id' => $response->json('responseId'),
             'usage' => $response->json('usageMetadata'),
         ]);
+
+        return filled($result->name) ? $this->translator->translate($result) : $result;
     }
 
     /** @return array<string, mixed> */

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeft, BadgeCheck } from '@lucide/vue';
+import { computed } from 'vue';
 import ProductGallery from '@/Components/Storefront/ProductGallery.vue';
 import ProductOrderPanel from '@/Components/Storefront/ProductOrderPanel.vue';
 import ProductGrid from '@/Components/Storefront/ProductGrid.vue';
@@ -9,7 +10,14 @@ import StorefrontLayout from '@/Layouts/StorefrontLayout.vue';
 import type { Product } from '@/types/catalogue';
 import { productPackLabel } from '@/Utils/format';
 
-defineProps<{ product: Product; relatedProducts: Product[] }>();
+const props = defineProps<{ product: Product; relatedProducts: Product[] }>();
+// Older imported products may have an OCR transcript stored as their description.
+// Keep that historical data intact, but do not display it to customers.
+const details = computed(() => {
+    const value = props.product.description?.trim() ?? '';
+    const short = props.product.short_description?.trim() ?? '';
+    return !value || /^visible package text\s*:/i.test(value) || value === short ? '' : value;
+});
 </script>
 
 <template>
@@ -42,10 +50,10 @@ defineProps<{ product: Product; relatedProducts: Product[] }>();
                 </section>
             </div>
 
-            <section v-if="product.description" class="mt-12 max-w-3xl md:mt-16">
+            <section v-if="details" class="mt-12 max-w-3xl md:mt-16">
                 <p class="eyebrow">About this product</p>
                 <h2 class="mt-2 font-display text-2xl font-bold tracking-[-0.03em] text-tabarak-ink sm:text-3xl">Product details</h2>
-                <p class="mt-4 whitespace-pre-line text-base leading-8 text-slate-600">{{ product.description }}</p>
+                <p class="mt-4 whitespace-pre-line text-base leading-8 text-slate-600">{{ details }}</p>
             </section>
 
             <section v-if="relatedProducts.length" class="mt-14 md:mt-20">

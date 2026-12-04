@@ -8,10 +8,20 @@ use App\Http\Controllers\Controller;
 use App\Models\ImportBatch;
 use App\Models\ImportItem;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class ImportItemController extends Controller
 {
+    public function destroyMany(Request $request, ImportBatch $importBatch, DeleteImportItem $action): RedirectResponse
+    {
+        Gate::authorize('update', $importBatch);
+        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:250'], 'ids.*' => ['required', 'integer', 'distinct', 'min:1']]);
+        $count = $action->handleMany($importBatch, array_map('intval', $data['ids']));
+
+        return back()->with('success', "$count import item(s) deleted.");
+    }
+
     public function destroy(
         ImportBatch $importBatch,
         ImportItem $importItem,

@@ -14,7 +14,10 @@ use RuntimeException;
 
 class GeminiProductImageAnalyzer implements ProductImageAnalyzerInterface
 {
-    public function __construct(private readonly ProductImageAnalysisDefinition $definition) {}
+    public function __construct(
+        private readonly ProductImageAnalysisDefinition $definition,
+        private readonly GeminiProductTextTranslator $translator,
+    ) {}
 
     public function analyze(Media $image): ProductImageAnalysisResult
     {
@@ -31,30 +34,36 @@ class GeminiProductImageAnalyzer implements ProductImageAnalyzerInterface
         }
 
         $model = (string) config('imports.gemini.model');
-        $response = Http::baseUrl(rtrim((string) config('imports.gemini.base_url'), '/'))
-            ->withHeaders(['x-goog-api-key' => $apiKey])
-            ->acceptJson()
-            ->asJson()
-            ->timeout((int) config('imports.gemini.timeout'))
-            ->post('/models/'.rawurlencode($model).':generateContent', [
-                'contents' => [[
-                    'role' => 'user',
-                    'parts' => [
-                        ['text' => $this->definition->prompt()],
-                        [
-                            'inline_data' => [
-                                'mime_type' => $image->mime_type,
-                                'data' => base64_encode($contents),
-                            ],
+        $payload = [
+            'contents' => [[
+                'role' => 'user',
+                'parts' => [
+                    ['text' => $this->definition->prompt()],
+                    [
+                        'inline_data' => [
+                            'mime_type' => $image->mime_type,
+                            'data' => base64_encode($contents),
                         ],
                     ],
-                ]],
-                'generationConfig' => [
-                    'temperature' => 0.1,
-                    'responseMimeType' => 'application/json',
-                    'responseJsonSchema' => $this->definition->schema(),
                 ],
-            ]);
+            ]],
+            'generationConfig' => [
+                'temperature' => 0.1,
+                'responseMimeType' => 'application/json',
+                'responseJsonSchema' => $this->definition->schema(),
+            ],
+        ];
+
+        $response = app(GeminiVisionRetry::class)->send(
+            fn (int $timeout) => Http::baseUrl(rtrim((string) config('imports.gemini.base_url'), '/'))
+                ->withHeaders(['x-goog-api-key' => $apiKey])
+                ->acceptJson()
+                ->asJson()
+                ->connectTimeout(min(5, $timeout))
+                ->timeout($timeout)
+                ->post('/models/'.rawurlencode($model).':generateContent', $payload),
+            (int) config('imports.gemini.timeout'),
+        );
 
         if ($response->failed()) {
             Log::warning('Gemini image analysis request rejected', [
@@ -69,19 +78,21 @@ class GeminiProductImageAnalyzer implements ProductImageAnalyzerInterface
             throw new RuntimeException('The Gemini image analysis request failed.');
         }
 
-        return $this->definition->result($this->decodeAnalysis($response), [
+        $result = $this->definition->result($this->decodeAnalysis($response), [
             'provider' => 'gemini',
             'model' => $response->json('modelVersion', $model),
             'response_id' => $response->json('responseId'),
             'usage' => $response->json('usageMetadata'),
         ]);
+
+        return filled($result->name) ? $this->translator->translate($result) : $result;
     }
 
     /** @return array<string, mixed> */
     private function decodeAnalysis(Response $response): array
     {
         $output = collect($response->json('candidates.0.content.parts', []))
-            ->first(fn (mixed $part) => is_array($part) && is_string($part['text'] ?? null));
+            ->first(fn (mixed $part) => is_array($part) && ! ($part['thought'] ?? false) && is_string($part['text'] ?? null));
 
         if (! is_array($output)) {
             throw new RuntimeException('Gemini returned no structured product result.');

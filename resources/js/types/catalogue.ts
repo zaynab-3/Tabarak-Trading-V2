@@ -130,6 +130,7 @@ export interface ImportBatch {
     processed_items: number;
     approved_items: number;
     missing_price_count?: number;
+    has_protected_items?: boolean;
     rejected_items: number;
     created_at: string;
     creator?: { id: number; name: string } | null;

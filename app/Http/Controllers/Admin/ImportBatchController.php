@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Imports\CreateImportBatch;
+use App\Actions\Imports\DeleteImportItem;
 use App\Enums\ImportItemStatus;
 use App\Enums\ProductStatus;
 use App\Http\Controllers\Controller;
@@ -26,6 +27,7 @@ class ImportBatchController extends Controller
 
         return Inertia::render('Admin/Imports/Index', [
             'batches' => ImportBatch::query()->with('creator:id,name')
+                ->withExists(['items as has_protected_items' => fn ($query) => $query->where(fn ($query) => $query->whereNotNull('approved_product_id')->orWhereIn('status', [ImportItemStatus::Pending, ImportItemStatus::Processing, ImportItemStatus::Approved]))])
                 ->withCount(['items as missing_price_count' => fn ($query) => $query
                     ->where('status', ImportItemStatus::Approved)
                     ->whereHas('approvedProduct', fn ($product) => $product
@@ -53,6 +55,14 @@ class ImportBatchController extends Controller
         }
 
         return redirect()->route('admin.imports.show', $batch)->with('success', 'Import batch created. Images are queued for review preparation.');
+    }
+
+    public function destroy(ImportBatch $importBatch, DeleteImportItem $action): RedirectResponse
+    {
+        Gate::authorize('delete', $importBatch);
+        $action->deleteBatch($importBatch);
+
+        return redirect()->route('admin.imports.index')->with('success', 'Import batch deleted.');
     }
 
     public function show(ImportBatch $importBatch): Response

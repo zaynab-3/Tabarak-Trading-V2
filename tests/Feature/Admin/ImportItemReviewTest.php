@@ -462,4 +462,36 @@ class ImportItemReviewTest extends TestCase
         $this->assertDatabaseMissing('import_batches', ['id' => $batch->id]);
         $this->assertDatabaseMissing('media', ['id' => $items[2]->media_id]);
     }
+
+    public function test_import_uses_clean_short_description_without_publishing_raw_package_text(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $response = $this->actingAs($admin)->post(route('admin.imports.store'), [
+            'name' => 'Clean description',
+            'images' => [UploadedFile::fake()->image('mango.jpg')],
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $batch = ImportBatch::query()->findOrFail($response->json('batch_id'));
+        $item = $batch->items()->firstOrFail();
+        $item->update([
+            'status' => ImportItemStatus::Review,
+            'suggested_name' => 'Mango Ice Cream',
+            'suggested_metadata' => [
+                'description' => 'Mango-shaped ice cream.',
+                'detected_text' => '芒果口味冰淇淋 净含量:75g',
+            ],
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.imports.items.publish.store', [$batch->id, $item->id]), [
+            'name' => 'Mango Ice Cream',
+            'allows_open_quantity' => false,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('products', [
+            'name' => 'Mango Ice Cream',
+            'short_description' => 'Mango-shaped ice cream.',
+            'description' => null,
+        ]);
+        $this->assertSame('芒果口味冰淇淋 净含量:75g', $item->fresh()->suggested_metadata['detected_text']);
+    }
 }

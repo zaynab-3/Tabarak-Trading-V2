@@ -424,6 +424,7 @@ class ImportItemReviewTest extends TestCase
         $this->actingAs($admin)->post(route('admin.imports.items.publish.store', [$batch->id, $item->id]), [
             'name' => 'Protected product',
             'unit_price' => '10.00',
+            'allows_open_quantity' => false,
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->actingAs($admin)->deleteJson($url)->assertUnprocessable();

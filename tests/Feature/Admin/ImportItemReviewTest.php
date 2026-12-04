@@ -366,4 +366,100 @@ class ImportItemReviewTest extends TestCase
             Storage::disk('public')->exists($path),
         );
     }
+
+    public function test_bulk_deletion_is_scoped_to_batch_and_preserves_shared_media(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $response = $this->actingAs($admin)->post(route('admin.imports.store'), [
+            'name' => 'Bulk delete',
+            'images' => [UploadedFile::fake()->image('delete-one.jpg'), UploadedFile::fake()->image('delete-two.jpg')],
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $batch = ImportBatch::query()->findOrFail($response->json('batch_id'));
+        $items = $batch->items()->orderBy('id')->get();
+        $batch->items()->update(['status' => ImportItemStatus::Review->value]);
+
+        $other = ImportBatch::query()->create(['created_by' => $admin->id, 'name' => 'Keep shared image']);
+        $foreign = $other->items()->create([
+            'media_id' => $items[0]->media_id,
+            'status' => ImportItemStatus::Review,
+        ]);
+        $url = route('admin.imports.items.destroy-many', $batch);
+
+        $this->actingAs($admin)->postJson($url, ['ids' => [$items[0]->id, $foreign->id]])
+            ->assertUnprocessable();
+        $this->assertSame(2, $batch->items()->count());
+
+        $this->actingAs($admin)->post($url, ['ids' => $items->pluck('id')->all()])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(0, $batch->items()->count());
+        $this->assertSame(0, $batch->fresh()->total_items);
+        $this->assertSame(0, $batch->fresh()->processed_items);
+        $this->assertDatabaseHas('import_items', ['id' => $foreign->id]);
+        $this->assertDatabaseHas('media', ['id' => $items[0]->media_id]);
+        $this->assertDatabaseMissing('media', ['id' => $items[1]->media_id]);
+
+        $this->actingAs($admin)->delete(route('admin.imports.destroy', $batch))
+            ->assertRedirect(route('admin.imports.index'))->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('import_batches', ['id' => $batch->id]);
+    }
+
+    public function test_batch_delete_protects_published_and_pending_items(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $response = $this->actingAs($admin)->post(route('admin.imports.store'), [
+            'name' => 'Protected batch',
+            'images' => [UploadedFile::fake()->image('protected.jpg')],
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $batch = ImportBatch::query()->findOrFail($response->json('batch_id'));
+        $item = $batch->items()->firstOrFail();
+        $url = route('admin.imports.destroy', $batch);
+
+        $this->actingAs($admin)->deleteJson($url)->assertUnprocessable();
+        $this->assertDatabaseHas('import_items', ['id' => $item->id]);
+
+        $item->update(['status' => ImportItemStatus::Review, 'suggested_name' => 'Protected product']);
+        $this->actingAs($admin)->post(route('admin.imports.items.publish.store', [$batch->id, $item->id]), [
+            'name' => 'Protected product',
+            'unit_price' => '10.00',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->deleteJson($url)->assertUnprocessable();
+        $this->actingAs($admin)->postJson(route('admin.imports.items.destroy-many', $batch), ['ids' => [$item->id]])
+            ->assertUnprocessable();
+        $this->assertDatabaseHas('products', ['name' => 'Protected product']);
+        $this->assertDatabaseHas('import_items', ['id' => $item->id]);
+        $this->assertDatabaseHas('import_batches', ['id' => $batch->id]);
+    }
+
+    public function test_consecutive_item_deletes_and_unpublished_batch_removal(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $response = $this->actingAs($admin)->post(route('admin.imports.store'), [
+            'name' => 'Consecutive deletion',
+            'images' => [
+                UploadedFile::fake()->image('one.jpg'),
+                UploadedFile::fake()->image('two.jpg'),
+                UploadedFile::fake()->image('three.jpg'),
+            ],
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $batch = ImportBatch::query()->findOrFail($response->json('batch_id'));
+        $items = $batch->items()->orderBy('id')->get();
+        $batch->items()->update(['status' => ImportItemStatus::Review->value]);
+
+        foreach ($items->take(2) as $item) {
+            $this->actingAs($admin)->delete(route('admin.imports.items.destroy', [$batch->id, $item->id]))
+                ->assertRedirect()->assertSessionHasNoErrors();
+        }
+
+        $this->assertSame(1, $batch->fresh()->total_items);
+        $this->assertSame(1, $batch->fresh()->processed_items);
+        $this->actingAs($admin)->delete(route('admin.imports.destroy', $batch))
+            ->assertRedirect(route('admin.imports.index'))->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('import_batches', ['id' => $batch->id]);
+        $this->assertDatabaseMissing('media', ['id' => $items[2]->media_id]);
+    }
 }

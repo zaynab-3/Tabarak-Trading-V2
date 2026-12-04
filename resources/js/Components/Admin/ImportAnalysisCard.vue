@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Link, useForm } from '@inertiajs/vue3';
 import { AlertTriangle, ExternalLink, Pencil, Send, Trash2, X } from '@lucide/vue';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import StatusBadge from '@/Components/Admin/StatusBadge.vue';
 import ConfirmDialog from '@/Components/Shared/ConfirmDialog.vue';
 import type { ImportItem, ImportPublishDraft, TaxonomyRef } from '@/types/catalogue';
 
-const props = defineProps<{ item: ImportItem; categories: TaxonomyRef[]; batchBusy?: boolean; quantityCommand?: { value: boolean; revision: number } }>();
-const emit = defineEmits<{ draft: [id: number, draft: ImportPublishDraft | null]; busy: [id: number, busy: boolean] }>();
+const props = defineProps<{ item: ImportItem; categories: TaxonomyRef[]; batchBusy?: boolean; selected?: boolean; quantityCommand?: { value: boolean; revision: number } }>();
+const emit = defineEmits<{ draft: [id: number, draft: ImportPublishDraft | null]; busy: [id: number, busy: boolean]; select: [id: number, selected: boolean] }>();
 
 const reviewDialog = ref<HTMLDialogElement | null>(null);
 const reviewMounted = ref(false);
@@ -76,6 +76,7 @@ const rowCategory = computed(() => props.categories.find(category => category.id
 const draft = computed<ImportPublishDraft | null>(() => canQuickPublish.value && priceAcceptable.value && !form.processing && !deleteForm.processing ? { id: props.item.id, ...form.data() } : null);
 watch(draft, (value) => emit('draft', props.item.id, value), { immediate: true });
 watch(() => form.processing || deleteForm.processing, value => emit('busy', props.item.id, value));
+onBeforeUnmount(() => emit('busy', props.item.id, false));
 const focusNextPrice = (event: KeyboardEvent) => {
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('[data-import-price]')).filter(input => !input.disabled && input.offsetParent !== null);
     const index = inputs.indexOf(event.currentTarget as HTMLInputElement);
@@ -121,6 +122,7 @@ const destroy = () => {
         {
             preserveScroll: true,
             onSuccess: () => { confirmingDelete.value = false; },
+            onFinish: () => emit('busy', props.item.id, false),
         },
     );
 };
@@ -135,7 +137,10 @@ const confidenceLabel = (confidence: string | null) => {
 </script>
 
 <template>
-    <article class="import-row border-b border-tabarak-line bg-white last:border-b-0">
+    <article class="import-row border-b border-tabarak-line bg-white last:border-b-0" :class="{ '!bg-slate-50': selected }">
+        <div class="flex justify-center">
+            <input v-if="canDelete" type="checkbox" class="size-5 rounded border-tabarak-line text-tabarak-blue" :aria-label="'Select item ' + item.id" :checked="selected" :disabled="batchBusy || form.processing || deleteForm.processing" @change="emit('select', item.id, ($event.target as HTMLInputElement).checked)" />
+        </div>
         <button type="button" class="import-thumbnail rounded-lg bg-tabarak-mist p-1" :disabled="!canReview || batchBusy" :aria-label="'Review image for item ' + item.id" @click="openReview">
             <img :src="item.media.url" :alt="item.media.alt_text || 'Import image ' + item.id" loading="lazy" decoding="async" class="h-full w-full object-contain" />
         </button>
@@ -411,7 +416,7 @@ const confidenceLabel = (confidence: string | null) => {
 
 .import-row {
     display: grid;
-    grid-template-columns: 60px minmax(0, 1fr);
+    grid-template-columns: 24px 60px minmax(0, 1fr);
     gap: 8px 12px;
     align-items: center;
     padding: 10px 12px;
@@ -423,7 +428,7 @@ const confidenceLabel = (confidence: string | null) => {
 .import-summary { overflow-wrap: anywhere; }
 @container import-workspace (min-width: 480px) {
     .import-row {
-        grid-template-columns: 64px minmax(0, 1fr) minmax(100px, 135px);
+        grid-template-columns: 24px 64px minmax(0, 1fr) minmax(100px, 135px);
         gap: 8px 12px;
     }
     .import-price { grid-column: auto; }
@@ -431,7 +436,7 @@ const confidenceLabel = (confidence: string | null) => {
 }
 @container import-workspace (min-width: 690px) {
     .import-row {
-        grid-template-columns: 64px minmax(0, 1fr) 112px 236px;
+        grid-template-columns: 24px 64px minmax(0, 1fr) 112px 236px;
         gap: 14px;
         padding: 10px 16px;
     }

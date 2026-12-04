@@ -415,7 +415,7 @@ class ImportItemReviewTest extends TestCase
         $this->assertDatabaseMissing('import_batches', ['id' => $batch->id]);
     }
 
-    public function test_batch_delete_protects_published_and_pending_items(): void
+    public function test_batch_delete_protects_pending_items_but_keeps_published_products(): void
     {
         Queue::fake();
         $admin = User::factory()->admin()->create();
@@ -437,12 +437,52 @@ class ImportItemReviewTest extends TestCase
             'allows_open_quantity' => false,
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->actingAs($admin)->deleteJson($url)->assertUnprocessable();
         $this->actingAs($admin)->postJson(route('admin.imports.items.destroy-many', $batch), ['ids' => [$item->id]])
             ->assertUnprocessable();
-        $this->assertDatabaseHas('products', ['name' => 'Protected product']);
-        $this->assertDatabaseHas('import_items', ['id' => $item->id]);
-        $this->assertDatabaseHas('import_batches', ['id' => $batch->id]);
+        $media = $item->media;
+        $productId = $item->fresh()->approved_product_id;
+        $this->actingAs($admin)->delete($url)->assertRedirect(route('admin.imports.index'));
+        $this->assertDatabaseHas('products', ['id' => $productId, 'name' => 'Protected product']);
+        $this->assertDatabaseHas('product_images', ['product_id' => $productId, 'media_id' => $media->id]);
+        $this->assertTrue(Storage::disk('public')->exists($media->path));
+        $this->assertDatabaseMissing('import_items', ['id' => $item->id]);
+        $this->assertDatabaseMissing('import_batches', ['id' => $batch->id]);
+    }
+
+    public function test_bulk_batch_deletion_is_atomic_and_preserves_unpriced_products(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $first = ImportBatch::query()->findOrFail($this->actingAs($admin)->post(route('admin.imports.store'), [
+            'name' => 'Published batch',
+            'images' => [UploadedFile::fake()->image('bulk-price.jpg', 90, 90)],
+        ], ['Accept' => 'application/json'])->assertCreated()->json('batch_id'));
+        $item = $first->items()->firstOrFail();
+        $item->update(['status' => ImportItemStatus::Review, 'suggested_name' => 'Unpriced product']);
+        $this->actingAs($admin)->post(route('admin.imports.items.publish.store', [$first->id, $item->id]), [
+            'name' => 'Unpriced product', 'allows_open_quantity' => false,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $productId = $item->fresh()->approved_product_id;
+        $second = ImportBatch::query()->findOrFail($this->actingAs($admin)->post(route('admin.imports.store'), [
+            'name' => 'Processing batch',
+            'images' => [UploadedFile::fake()->image('pending-batch.jpg', 110, 110)],
+        ], ['Accept' => 'application/json'])->assertCreated()->json('batch_id'));
+        $url = route('admin.imports.destroy-many');
+        $ids = [$first->id, $second->id];
+        $this->actingAs($admin)->postJson($url, ['ids' => $ids])->assertUnprocessable();
+        $this->assertDatabaseHas('import_batches', ['id' => $first->id]);
+        $second->items()->update(['status' => ImportItemStatus::Review->value]);
+        $this->actingAs($admin)->post($url, ['ids' => $ids])->assertRedirect(route('admin.imports.index'))->assertSessionHasNoErrors();
+        foreach ($ids as $id) $this->assertDatabaseMissing('import_batches', ['id' => $id]);
+        $this->assertDatabaseHas('products', ['id' => $productId, 'unit_price' => null]);
+        $this->actingAs($admin)->patch(route('admin.imports.missing-prices.update'), [
+            'items' => [['id' => $productId, 'unit_price' => '12.50']],
+        ])->assertRedirect(route('admin.imports.missing-prices.index'))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('products', ['id' => $productId, 'unit_price' => 12.50]);
+        $this->actingAs($admin)->patchJson(route('admin.imports.missing-prices.update'), [
+            'items' => [['id' => $productId, 'unit_price' => '15.00']],
+        ])->assertUnprocessable();
+        $this->assertDatabaseHas('products', ['id' => $productId, 'unit_price' => 12.50]);
     }
 
     public function test_consecutive_item_deletes_and_unpublished_batch_removal(): void

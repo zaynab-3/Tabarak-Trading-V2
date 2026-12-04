@@ -24,20 +24,37 @@ class DeleteImportItem
     /** @param list<int> $ids */
     public function handleMany(ImportBatch $batch, array $ids): int
     {
-        return $this->remove($batch, $ids);
+        return $this->remove([$batch->id], $ids);
     }
 
     public function deleteBatch(ImportBatch $batch): void
     {
-        $this->remove($batch, null);
+        $this->deleteBatches([$batch->id]);
     }
 
-    /** @param list<int>|null $ids Null means delete the entire unpublished batch. */
-    private function remove(ImportBatch $batch, ?array $ids): int
+    /** @param list<int> $batchIds */
+    public function deleteBatches(array $batchIds): int
     {
-        [$count, $files] = DB::transaction(function () use ($batch, $ids): array {
-            $batch = ImportBatch::query()->lockForUpdate()->findOrFail($batch->id);
-            $items = $batch->items()
+        $this->remove($batchIds, null);
+
+        return count($batchIds);
+    }
+
+    /**
+     * @param list<int> $batchIds
+     * @param list<int>|null $ids Null removes import history, never products.
+     */
+    private function remove(array $batchIds, ?array $ids): int
+    {
+        [$count, $files] = DB::transaction(function () use ($batchIds, $ids): array {
+            $batches = ImportBatch::query()->whereIn('id', $batchIds)
+                ->orderBy('id')->lockForUpdate()->get();
+
+            if ($batches->count() !== count($batchIds)) {
+                throw ValidationException::withMessages(['ids' => 'Some selected batches no longer exist. Refresh and try again.']);
+            }
+
+            $items = ImportItem::query()->whereIn('import_batch_id', $batchIds)
                 ->when($ids !== null, fn ($query) => $query->whereIn('id', $ids))
                 ->orderBy('id')->lockForUpdate()->get();
 
@@ -47,10 +64,12 @@ class DeleteImportItem
 
             foreach ($items as $item) {
                 $allowed = $ids === null
-                    ? [ImportItemStatus::Review, ImportItemStatus::Failed, ImportItemStatus::Rejected]
+                    ? [ImportItemStatus::Review, ImportItemStatus::Failed, ImportItemStatus::Rejected, ImportItemStatus::Approved]
                     : [ImportItemStatus::Review, ImportItemStatus::Failed];
-                if ($item->approved_product_id !== null || ! in_array($item->status, $allowed, true)) {
-                    throw ValidationException::withMessages(['ids' => 'Published or actively processing items cannot be deleted here.']);
+                if (($ids !== null && $item->approved_product_id !== null) || ! in_array($item->status, $allowed, true)) {
+                    throw ValidationException::withMessages(['ids' => $ids === null
+                        ? 'A selected batch is still processing. Wait for analysis to finish before deleting its history.'
+                        : 'Published or actively processing items cannot be deleted here.']);
                 }
             }
 
@@ -69,9 +88,11 @@ class DeleteImportItem
             }
 
             if ($ids === null) {
-                $batch->delete();
+                foreach ($batches as $batch) {
+                    $batch->delete();
+                }
             } else {
-                $this->refreshProgress->handle($batch);
+                $this->refreshProgress->handle($batches->first());
             }
 
             return [$items->count(), $files];

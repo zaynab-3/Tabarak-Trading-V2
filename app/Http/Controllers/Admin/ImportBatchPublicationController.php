@@ -14,6 +14,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Gate;
+use App\Services\Products\ProductPresenter;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ImportBatchPublicationController extends Controller
 {
@@ -26,6 +29,41 @@ class ImportBatchPublicationController extends Controller
         $count = $action->handle($importBatch, $request->validated());
 
         return back()->with('success', "$count product(s) published to the shop with their images.");
+    }
+
+    public function missingPrices(ProductPresenter $presenter): Response
+    {
+        Gate::authorize('viewAny', Product::class);
+
+        return Inertia::render('Admin/Imports/MissingPrices', [
+            'products' => Product::query()->where('status', ProductStatus::Published)->whereNull('unit_price')
+                ->with(['brand', 'category', 'primaryImage.media'])->orderBy('name')->orderBy('id')
+                ->paginate(50)->through(fn ($product) => $presenter->summary($product)),
+        ]);
+    }
+
+    public function saveMissingPrices(Request $request): RedirectResponse
+    {
+        Gate::authorize('viewAny', Product::class);
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:250'],
+            'items.*.id' => ['required', 'integer', 'distinct', 'min:1'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99', 'decimal:0,2'],
+        ]);
+        DB::transaction(function () use ($data): void {
+            $products = Product::query()->whereIn('id', array_column($data['items'], 'id'))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            foreach ($data['items'] as $index => $draft) {
+                $product = $products->get($draft['id']);
+                if (! $product || $product->status !== ProductStatus::Published || $product->unit_price !== null) {
+                    throw ValidationException::withMessages(["items.{$index}.id" => 'This product is no longer published without a price. Refresh and try again.']);
+                }
+                Gate::authorize('update', $product);
+                $product->update(['unit_price' => $draft['unit_price']]);
+            }
+        }, 3);
+
+        return redirect()->route('admin.imports.missing-prices.index')->with('success', count($data['items']).' product price(s) saved.');
     }
 
     public function prices(Request $request, ImportBatch $importBatch): RedirectResponse

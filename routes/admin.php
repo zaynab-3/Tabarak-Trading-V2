@@ -55,6 +55,9 @@ Route::prefix($adminPrefix)->name('admin.')->group(function () {
 
         Route::put('/media/order', [MediaOrderController::class, 'update'])->name('media.order.update');
         Route::resource('media', MediaController::class)->only(['index', 'store', 'update', 'destroy']);
+        Route::post('/imports/delete', [ImportBatchController::class, 'destroyMany'])->name('imports.destroy-many');
+        Route::get('/imports/missing-prices', [ImportBatchPublicationController::class, 'missingPrices'])->name('imports.missing-prices.index');
+        Route::patch('/imports/missing-prices', [ImportBatchPublicationController::class, 'saveMissingPrices'])->name('imports.missing-prices.update');
         Route::resource('imports', ImportBatchController::class)->parameters(['imports' => 'importBatch'])->only(['index', 'store', 'show', 'destroy']);
         Route::post('/imports/{importBatch}/images', [ImportBatchImageController::class, 'store'])->name('imports.images.store');
         Route::post('/imports/{importBatch}/analysis', [ImportBatchAnalysisController::class, 'store'])->name('imports.analysis.store');

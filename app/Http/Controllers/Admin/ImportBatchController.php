@@ -10,9 +10,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Imports\StoreImportBatchRequest;
 use App\Models\ImportBatch;
 use App\Models\Category;
+use App\Models\Product;
 use App\Services\Imports\OcrProductImageAnalyzer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,13 +29,14 @@ class ImportBatchController extends Controller
 
         return Inertia::render('Admin/Imports/Index', [
             'batches' => ImportBatch::query()->with('creator:id,name')
-                ->withExists(['items as has_protected_items' => fn ($query) => $query->where(fn ($query) => $query->whereNotNull('approved_product_id')->orWhereIn('status', [ImportItemStatus::Pending, ImportItemStatus::Processing, ImportItemStatus::Approved]))])
+                ->withExists(['items as has_protected_items' => fn ($query) => $query->whereIn('status', [ImportItemStatus::Pending, ImportItemStatus::Processing])])
                 ->withCount(['items as missing_price_count' => fn ($query) => $query
                     ->where('status', ImportItemStatus::Approved)
                     ->whereHas('approvedProduct', fn ($product) => $product
                         ->where('status', ProductStatus::Published)->whereNull('unit_price'))])
                 ->latest()->paginate(15),
             'importConfig' => $this->importConfig(),
+            'missingPriceCount' => Product::query()->where('status', ProductStatus::Published)->whereNull('unit_price')->count(),
         ]);
     }
 
@@ -57,12 +60,24 @@ class ImportBatchController extends Controller
         return redirect()->route('admin.imports.show', $batch)->with('success', 'Import batch created. Images are queued for review preparation.');
     }
 
+    public function destroyMany(Request $request, DeleteImportItem $action): RedirectResponse
+    {
+        Gate::authorize('viewAny', ImportBatch::class);
+        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:250'], 'ids.*' => ['required', 'integer', 'distinct', 'min:1']]);
+        foreach (ImportBatch::query()->whereIn('id', $data['ids'])->get() as $batch) {
+            Gate::authorize('delete', $batch);
+        }
+        $count = $action->deleteBatches(array_map('intval', $data['ids']));
+
+        return redirect()->route('admin.imports.index')->with('success', "$count batch(es) deleted. Published products were kept.");
+    }
+
     public function destroy(ImportBatch $importBatch, DeleteImportItem $action): RedirectResponse
     {
         Gate::authorize('delete', $importBatch);
         $action->deleteBatch($importBatch);
 
-        return redirect()->route('admin.imports.index')->with('success', 'Import batch deleted.');
+        return redirect()->route('admin.imports.index')->with('success', 'Import batch deleted. Published products were kept.');
     }
 
     public function show(ImportBatch $importBatch): Response

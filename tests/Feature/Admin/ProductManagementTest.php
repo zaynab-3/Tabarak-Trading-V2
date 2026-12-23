@@ -84,6 +84,9 @@ class ProductManagementTest extends TestCase
     {
         $this->actingAs(User::factory()->create())
             ->post(route('admin.products.store'), ['name' => 'Blocked', 'status' => 'draft'])
-            ->assertForbidden();
+            // Admin middleware intentionally hides protected routes from non-admins.
+            ->assertNotFound();
+
+        $this->assertDatabaseMissing('products', ['name' => 'Blocked']);
     }
 }

@@ -21,6 +21,7 @@ const brandOptions = computed<SelectOption[]>(() => [
     ...props.brands.map((brand) => ({ value: brand.id, label: brand.name })),
 ]);
 const sortOptions: SelectOption[] = [
+    { value: 'catalogue', label: 'Catalogue order' },
     { value: 'newest', label: 'Newest' },
     { value: 'name-asc', label: 'Name A–Z' },
     { value: 'name-desc', label: 'Name Z–A' },
@@ -86,7 +87,7 @@ onBeforeUnmount(() => {
 
             <div class="hidden shrink-0 items-center gap-2 lg:flex">
                 <div class="w-48"><SelectMenu compact v-model="filters.brand" :options="brandOptions" aria-label="Filter by brand" @change="emit('apply')" /></div>
-                <div class="w-40"><SelectMenu compact v-model="filters.sort" :options="sortOptions" aria-label="Sort products" @change="emit('apply')" /></div>
+                <div class="w-44"><SelectMenu compact v-model="filters.sort" :options="sortOptions" aria-label="Sort products" @change="emit('apply')" /></div>
                 <button type="button" class="inline-flex min-h-10 items-center gap-1.5 px-2 text-xs font-extrabold text-slate-500 transition hover:text-tabarak-orange" @click="emit('reset')">
                     <RotateCcw class="size-3.5" /> Reset
                 </button>

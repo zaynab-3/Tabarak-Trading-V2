@@ -12,7 +12,7 @@ export interface ProductFilters {
 export function useProductFilters(path: string, initial: ProductFilters, defaultOptions?: { preserveScroll?: boolean }) {
     const initialFilters = { ...initial } as ProductFilters & { page?: number };
     delete initialFilters.page;
-    const filters = reactive<ProductFilters>({ search: '', category: '', brand: '', status: '', sort: 'newest', ...initialFilters });
+    const filters = reactive<ProductFilters>({ search: '', category: '', brand: '', status: '', sort: 'catalogue', ...initialFilters });
 
     const apply = (options?: { preserveScroll?: boolean }) => {
         const preserveScroll = options?.preserveScroll ?? defaultOptions?.preserveScroll ?? false;
@@ -29,7 +29,7 @@ export function useProductFilters(path: string, initial: ProductFilters, default
     };
 
     const reset = () => {
-        Object.assign(filters, { search: '', category: '', brand: '', status: '', sort: 'newest' });
+        Object.assign(filters, { search: '', category: '', brand: '', status: '', sort: 'catalogue' });
         apply({ preserveScroll: false });
     };
 

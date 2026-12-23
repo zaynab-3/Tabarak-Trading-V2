@@ -20,6 +20,7 @@ class ProductIndexRequest extends FormRequest
             'category' => ['nullable', 'integer', 'exists:categories,id'],
             'brand' => ['nullable', 'integer', 'exists:brands,id'],
             'status' => ['nullable', Rule::enum(ProductStatus::class)],
+            'sort' => ['nullable', Rule::in(['catalogue', 'newest', 'name-asc', 'name-desc'])],
             'page' => ['nullable', 'integer', 'min:1'],
         ];
     }

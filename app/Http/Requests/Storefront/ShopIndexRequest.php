@@ -18,7 +18,7 @@ class ShopIndexRequest extends FormRequest
             'search' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', 'integer', 'exists:categories,id'],
             'brand' => ['nullable', 'integer', 'exists:brands,id'],
-            'sort' => ['nullable', Rule::in(['newest', 'name-asc', 'name-desc'])],
+            'sort' => ['nullable', Rule::in(['catalogue', 'newest', 'name-asc', 'name-desc'])],
             'page' => ['nullable', 'integer', 'min:1'],
         ];
     }

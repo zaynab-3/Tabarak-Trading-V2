@@ -26,18 +26,13 @@ class ShopController extends Controller
             unset($filters['brand']);
         }
 
-        $query = $queries->storefront($filters);
-
-        match ($filters['sort'] ?? 'newest') {
-            'name-asc' => $query->orderBy('name'),
-            'name-desc' => $query->orderByDesc('name'),
-            default => $query->latest('published_at'),
-        };
+        $filters['sort'] = $filters['sort'] ?? 'catalogue';
+        $query = $queries->sort($queries->storefront($filters), $filters['sort']);
 
         return Inertia::render('Storefront/Shop', [
             'products' => $query->paginate(12)->withQueryString()->through(fn ($product) => $presenter->summary($product)),
             'filters' => $filters,
-            'categories' => Category::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'slug']),
+            'categories' => Category::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->orderBy('id')->get(['id', 'name', 'slug']),
             'brands' => $brands,
         ]);
     }

@@ -97,11 +97,15 @@ class ProductExcelExportTest extends TestCase
     public function test_export_includes_net_weight_and_case_count_for_open_quantity_products(): void
     {
         $admin = User::factory()->admin()->create();
+        $category = Category::factory()->create();
+        $brand = Brand::factory()->create();
         Product::factory()->create([
+            'category_id' => $category->id, 'brand_id' => $brand->id,
             'name' => 'Loacker Classic', 'weight_value' => 175, 'weight_unit' => 'g',
             'pack_quantity' => 18, 'allows_open_quantity' => true,
         ]);
         Product::factory()->create([
+            'category_id' => $category->id, 'brand_id' => $brand->id,
             'name' => 'Unknown weight', 'weight_value' => null, 'weight_unit' => null,
             'pack_quantity' => null, 'allows_open_quantity' => true,
         ]);
@@ -112,6 +116,24 @@ class ProductExcelExportTest extends TestCase
         $this->assertSame('175 g', $sheet->evaluate('string(//s:c[@r="B2"]/s:is/s:t)'));
         $this->assertSame('18', $sheet->evaluate('string(//s:c[@r="C2"]/s:v)'));
         $this->assertSame('', $sheet->evaluate('string(//s:c[@r="B3"]/s:is/s:t)'));
+    }
+
+    public function test_export_uses_the_same_catalogue_order_instead_of_alphabetical_order(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $first = Category::factory()->create(['sort_order' => 10]);
+        $second = Category::factory()->create(['sort_order' => 20]);
+        Product::factory()->create(['name' => 'A Wafer', 'category_id' => $second->id, 'catalogue_sort_order' => 1]);
+        Product::factory()->create(['name' => 'A Chocolate', 'category_id' => $first->id, 'catalogue_sort_order' => 2]);
+        Product::factory()->create(['name' => 'Z Chocolate', 'category_id' => $first->id, 'catalogue_sort_order' => 1]);
+
+        $sheet = $this->worksheet($this->actingAs($admin)->get(route('admin.products.export', [
+            'scope' => 'all', 'columns' => ['name', 'catalogue_sort_order'],
+        ]))->assertOk()->assertDownload());
+        $this->assertSame('Z Chocolate', $sheet->evaluate('string(//s:c[@r="A2"]/s:is/s:t)'));
+        $this->assertSame('1', $sheet->evaluate('string(//s:c[@r="B2"]/s:v)'));
+        $this->assertSame('A Chocolate', $sheet->evaluate('string(//s:c[@r="A3"]/s:is/s:t)'));
+        $this->assertSame('A Wafer', $sheet->evaluate('string(//s:c[@r="A4"]/s:is/s:t)'));
     }
 
     public function test_export_requires_admin_and_valid_columns(): void

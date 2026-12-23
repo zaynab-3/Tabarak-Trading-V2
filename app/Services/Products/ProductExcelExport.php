@@ -32,6 +32,7 @@ class ProductExcelExport
             'description' => ['label' => 'Description', 'width' => 60, 'type' => 'text'],
             'id' => ['label' => 'Product ID', 'width' => 15, 'type' => 'number'],
             'updated_at' => ['label' => 'Updated (US Eastern)', 'width' => 26, 'type' => 'text'],
+            'catalogue_sort_order' => ['label' => 'Catalogue position', 'width' => 20, 'type' => 'number'],
         ];
     }
 
@@ -78,7 +79,7 @@ class ProductExcelExport
             $write('</row>');
 
             $row = 1;
-            foreach ($query->reorder('name')->orderBy('id')->lazy(500) as $product) {
+            foreach ($query->reorder()->catalogueOrder()->lazy(500) as $product) {
                 if (++$row > 1048576) {
                     throw new RuntimeException('The catalogue exceeds Excel row limits. Export a filtered list.');
                 }

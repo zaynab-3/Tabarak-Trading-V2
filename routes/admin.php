@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\OrderDeletionNoticeController;
 use App\Http\Controllers\Admin\OrderDeletionNoticeItemImageController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ProductImageController;
+use App\Http\Controllers\Admin\ProductOrderController;
 use App\Http\Controllers\Admin\SettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -36,6 +37,8 @@ Route::prefix($adminPrefix)->name('admin.')->group(function () {
         Route::get('/', DashboardController::class)->name('dashboard');
 
         Route::get('/products/export', [ProductController::class, 'export'])->name('products.export');
+        Route::get('/products/order', [ProductOrderController::class, 'index'])->name('products.order.index');
+        Route::put('/products/order', [ProductOrderController::class, 'update'])->name('products.order.update');
         Route::resource('products', ProductController::class)->except(['show']);
         Route::resource('orders', OrderController::class)->only(['index', 'show', 'destroy']);
         Route::resource('order-notices', OrderDeletionNoticeController::class)->only(['index', 'show']);

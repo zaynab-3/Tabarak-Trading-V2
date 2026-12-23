@@ -21,6 +21,16 @@ class ProductQueryService
             ->with(['brand:id,name', 'category:id,name', 'primaryImage.media']);
     }
 
+    public function sort(Builder $query, ?string $sort = null, bool $admin = false): Builder
+    {
+        return match ($sort) {
+            'name-asc' => $query->orderBy('name')->orderBy('id'),
+            'name-desc' => $query->orderByDesc('name')->orderBy('id'),
+            'newest' => $query->latest($admin ? 'created_at' : 'published_at')->orderByDesc('id'),
+            default => $query->catalogueOrder(),
+        };
+    }
+
     /** @param array<string, mixed> $filters */
     private function apply(Builder $query, array $filters): Builder
     {

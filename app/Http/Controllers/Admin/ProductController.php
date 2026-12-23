@@ -31,9 +31,10 @@ class ProductController extends Controller
     {
         Gate::authorize('viewAny', Product::class);
         $filters = $request->validated();
+        $filters['sort'] = $filters['sort'] ?? 'catalogue';
 
         return Inertia::render('Admin/Products/Index', [
-            'products' => $queries->admin($filters)->latest()->paginate(15)->withQueryString()->through(fn ($product) => $presenter->summary($product)),
+            'products' => $queries->sort($queries->admin($filters), $filters['sort'], admin: true)->paginate(15)->withQueryString()->through(fn ($product) => $presenter->summary($product)),
             'filters' => $filters,
             'exportColumns' => collect(ProductExcelExport::columns())->map(fn ($column, $key) => ['key' => $key, 'label' => $column['label']])->values(),
             ...$this->formOptions(),
@@ -115,7 +116,7 @@ class ProductController extends Controller
     private function formOptions(): array
     {
         return [
-            'categories' => Category::query()->orderBy('sort_order')->get(['id', 'name']),
+            'categories' => Category::query()->orderBy('sort_order')->orderBy('name')->orderBy('id')->get(['id', 'name']),
             'brands' => Brand::query()->orderBy('name')->get(['id', 'name']),
             'statuses' => array_map(fn ($status) => $status->value, ProductStatus::cases()),
         ];

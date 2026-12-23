@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Archive, Download, Image as ImageIcon, Pencil, Plus, RotateCcw, Trash2, X } from '@lucide/vue';
+import { Archive, Download, Image as ImageIcon, ListOrdered, Pencil, Plus, RotateCcw, Trash2, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import ConfirmDialog from '@/Components/Shared/ConfirmDialog.vue';
 import DataTable from '@/Components/Admin/DataTable.vue';
@@ -53,6 +53,7 @@ const restore = (product: Product) => router.patch(route('admin.products.restore
     <Head title="Products" />
     <AdminLayout>
         <PageHeader eyebrow="Catalogue" title="Products" :description="`${products.total} products with fast search and focused filters.`">
+            <Link :href="route('admin.products.order.index', filters.category ? { category_id: filters.category } : {})" class="btn-secondary"><ListOrdered class="size-4" /> Arrange catalogue</Link>
             <button type="button" class="btn-secondary" @click="openExport"><Download class="size-4" /> Export Excel</button>
             <Link :href="route('admin.products.create')" class="btn-primary"><Plus class="size-4" /> Add product</Link>
         </PageHeader>
@@ -153,7 +154,7 @@ const restore = (product: Product) => router.patch(route('admin.products.restore
                                 </label>
                             </div>
                         </fieldset>
-                        <p class="text-xs leading-5 text-slate-500">The Excel file includes one sheet, sortable headings and numeric USD prices. Missing prices stay blank.</p>
+                        <p class="text-xs leading-5 text-slate-500">The Excel file follows catalogue order and includes sortable headings and numeric USD prices. Missing prices stay blank.</p>
                     </div>
                     <footer class="flex flex-wrap items-center justify-end gap-2 border-t border-tabarak-line bg-white p-4 sm:px-5">
                         <button type="button" class="btn-secondary flex-1 sm:flex-none" @click="closeExport">Cancel</button>

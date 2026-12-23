@@ -19,6 +19,11 @@ class UpdateProduct
             if ($data->status === ProductStatus::Published && $product->status === ProductStatus::Published && $product->published_at !== null) {
                 $attributes['published_at'] = $product->published_at;
             }
+            // Moving to a different category invalidates the previous
+            // category's position; the item can be arranged in its new group.
+            if ($product->category_id != $data->categoryId) {
+                $attributes['catalogue_sort_order'] = null;
+            }
             $product->update([
                 ...$attributes,
                 'slug' => $this->slugs->generate(Product::class, $data->name, $product->id),

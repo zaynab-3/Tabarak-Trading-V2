@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Archive, Download, Image as ImageIcon, ListOrdered, Pencil, Plus, RotateCcw, Trash2, X } from '@lucide/vue';
+import { Archive, Copy, Download, Image as ImageIcon, ListOrdered, Pencil, Plus, RotateCcw, Table2, Trash2, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import ConfirmDialog from '@/Components/Shared/ConfirmDialog.vue';
 import DataTable from '@/Components/Admin/DataTable.vue';
@@ -54,6 +54,8 @@ const restore = (product: Product) => router.patch(route('admin.products.restore
     <AdminLayout>
         <PageHeader eyebrow="Catalogue" title="Products" :description="`${products.total} products with fast search and focused filters.`">
             <Link :href="route('admin.products.order.index', filters.category ? { category_id: filters.category } : {})" class="btn-secondary"><ListOrdered class="size-4" /> Arrange catalogue</Link>
+            <Link :href="route('admin.products.bulk.index', { ...(filters.category ? { category: filters.category } : {}), ...(filters.brand ? { brand: filters.brand } : {}) })" class="btn-secondary"><Table2 class="size-4" /> Bulk details</Link>
+            <Link :href="route('admin.products.duplicates.index')" class="btn-secondary"><Copy class="size-4" /> Duplicates</Link>
             <button type="button" class="btn-secondary" @click="openExport"><Download class="size-4" /> Export Excel</button>
             <Link :href="route('admin.products.create')" class="btn-primary"><Plus class="size-4" /> Add product</Link>
         </PageHeader>

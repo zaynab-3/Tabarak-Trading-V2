@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminSessionController;
 use App\Http\Controllers\Admin\BrandController;
+use App\Http\Controllers\Admin\BulkProductDetailsController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ImportBatchController;
@@ -16,6 +17,7 @@ use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\OrderDeletionNoticeController;
 use App\Http\Controllers\Admin\OrderDeletionNoticeItemImageController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\ProductDuplicateController;
 use App\Http\Controllers\Admin\ProductImageController;
 use App\Http\Controllers\Admin\ProductOrderController;
 use App\Http\Controllers\Admin\SettingsController;
@@ -39,6 +41,9 @@ Route::prefix($adminPrefix)->name('admin.')->group(function () {
         Route::get('/products/export', [ProductController::class, 'export'])->name('products.export');
         Route::get('/products/order', [ProductOrderController::class, 'index'])->name('products.order.index');
         Route::put('/products/order', [ProductOrderController::class, 'update'])->name('products.order.update');
+        Route::get('/products/bulk-details', [BulkProductDetailsController::class, 'index'])->name('products.bulk.index');
+        Route::put('/products/bulk-details', [BulkProductDetailsController::class, 'update'])->name('products.bulk.update');
+        Route::get('/products/duplicates', [ProductDuplicateController::class, 'index'])->name('products.duplicates.index');
         Route::resource('products', ProductController::class)->except(['show']);
         Route::resource('orders', OrderController::class)->only(['index', 'show', 'destroy']);
         Route::resource('order-notices', OrderDeletionNoticeController::class)->only(['index', 'show']);

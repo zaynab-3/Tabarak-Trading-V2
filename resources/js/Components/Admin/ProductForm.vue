@@ -16,6 +16,8 @@ const weightUnitOptions: SelectOption[] = [
     { value: 'ml', label: 'ml' },
     { value: 'l', label: 'l' },
     { value: 'oz', label: 'oz' },
+    { value: 'fl oz', label: 'fl oz' },
+    { value: 'lb', label: 'lb' },
 ];
 const form = useForm({
     name: props.product?.name ?? '',
@@ -65,9 +67,9 @@ const submit = () => {
                 <p class="eyebrow">Ordering</p>
                 <h2 class="mt-1 font-display text-xl font-bold text-tabarak-ink">Pack details</h2>
                 <div class="mt-4 grid grid-cols-2 gap-3">
-                    <label><span class="field-label">Weight</span><input v-model="form.weight_value" class="field-input" min="0" step="0.01" type="number" /></label>
-                    <label><span class="field-label">Unit</span><SelectMenu v-model="form.weight_unit" :options="weightUnitOptions" aria-label="Weight unit" /></label>
-                    <label><span class="field-label">Pack quantity</span><input v-model="form.pack_quantity" class="field-input" min="1" type="number" /></label>
+                    <label><span class="field-label">Net weight</span><input v-model="form.weight_value" class="field-input" min="0.01" max="99999999.99" step="0.01" type="number" /><span v-if="form.errors.weight_value" class="mt-1 block text-xs text-red-600">{{ form.errors.weight_value }}</span></label>
+                    <label><span class="field-label">Unit</span><SelectMenu v-model="form.weight_unit" :options="weightUnitOptions" aria-label="Weight unit" /><span v-if="form.errors.weight_unit" class="mt-1 block text-xs text-red-600">{{ form.errors.weight_unit }}</span></label>
+                    <label><span class="field-label">Units per case</span><input v-model="form.pack_quantity" class="field-input" min="1" max="100000" type="number" /><span v-if="form.errors.pack_quantity" class="mt-1 block text-xs text-red-600">{{ form.errors.pack_quantity }}</span></label>
                     <label><span class="field-label">Pack label</span><input v-model="form.unit_label" class="field-input" placeholder="case" /></label>
                     <label class="col-span-2"><span class="field-label">Unit price (USD)</span><div class="relative"><span class="pointer-events-none absolute inset-y-0 left-3 flex items-center font-bold text-slate-400">$</span><input v-model="form.unit_price" class="field-input pl-7" min="0.01" max="9999999999.99" step="0.01" type="number" placeholder="0.00" /></div><span v-if="form.errors.unit_price" class="mt-1 block text-xs text-red-600">{{ form.errors.unit_price }}</span><span class="mt-1.5 block text-xs leading-5 text-slate-500">Add a USD price to enable Add to cart for this product.</span></label>
                 </div>

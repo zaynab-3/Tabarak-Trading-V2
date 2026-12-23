@@ -30,7 +30,7 @@ defineProps<{ product: Product }>();
             <h3 class="mt-1 line-clamp-2 min-h-[2.5rem] text-[13px] font-bold leading-[1.35] text-tabarak-ink sm:text-[15px]">
                 <Link :href="route('products.show', product.slug)" class="transition hover:text-tabarak-orange">{{ product.name }}</Link>
             </h3>
-            <p class="mt-1 truncate text-[10px] font-medium text-slate-400 sm:text-xs">{{ productPackLabel(product) }}</p>
+            <p class="mt-1 text-[10px] font-medium leading-snug text-slate-400 sm:text-xs">{{ productPackLabel(product) }}</p>
 
             <div class="mt-2.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">

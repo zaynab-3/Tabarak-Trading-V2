@@ -12,6 +12,8 @@ use App\Models\ImportBatch;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\Imports\OcrProductImageAnalyzer;
+use App\Support\ProductCaseQuantity;
+use App\Support\ProductNetWeight;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -84,6 +86,14 @@ class ImportBatchController extends Controller
     {
         Gate::authorize('view', $importBatch);
         $importBatch->load(['creator:id,name', 'items.media', 'items.approvedProduct:id,name,slug,unit_price,status']);
+
+        // These are response-only fields, shared with the publication parser.
+        $importBatch->items->each(function ($item): void {
+            [$value, $unit] = ProductNetWeight::parse($item->suggested_weight);
+            $item->setAttribute('suggested_weight_value', $value);
+            $item->setAttribute('suggested_weight_unit', $unit);
+            $item->setAttribute('suggested_case_quantity', ProductCaseQuantity::parse($item->suggested_metadata['pack_quantity'] ?? null));
+        });
 
         return Inertia::render('Admin/Imports/Show', [
             'batch' => $importBatch,

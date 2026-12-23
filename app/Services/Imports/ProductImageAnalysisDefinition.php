@@ -20,6 +20,8 @@ class ProductImageAnalysisDefinition
             'Preserve brand names and trademarks rather than translating their meaning. Prefer the official Latin-script brand spelling when visible; otherwise retain the original brand identity. Do not invent an English brand name.',
             'Preserve SKU and barcode characters exactly, and preserve numerical quantities, net weights and units without conversion or guessing.',
             'Also extract brand, net weight, visible SKU/barcode text, flavor, packaging, pack quantity, and useful label text.',
+            'Return weight as one explicit net weight or volume of the individual sellable package, for example 175 g or 330 ml or 12 fl oz. Do not confuse total case weight, gross weight, or a number of pieces with net weight. If the individual size is unclear, use null.',
+            'Pack quantity means the number of sellable packages in the wholesale case, not the number of fingers, chocolates, wafers or pieces inside one retail package. Return only the integer count as a string when explicitly visible; otherwise null. Do not calculate or guess a case count.',
             'For brand, preserve the visible brand identity even when it is new to the catalogue; a new brand may be created only when the admin publishes the product.',
             'For category, choose exactly one value from this existing category list: '.json_encode($availableCategories, JSON_UNESCAPED_UNICODE).'.',
             'Never invent, rename, broaden, or create a category. Return category as null when no listed category is a confident match.',
@@ -41,7 +43,7 @@ class ProductImageAnalysisDefinition
                 'name' => $nullableString + ['description' => 'Accurate English product name translated from the visible package when needed.'],
                 'brand' => $nullableString + ['description' => 'Brand visible on the package.'],
                 'category' => $nullableString + ['description' => 'Exact category name from the supplied existing list, or null.'],
-                'weight' => $nullableString + ['description' => 'Visible net weight including its unit.'],
+                'weight' => $nullableString + ['description' => 'One explicit net weight or volume per sellable package, including its unit, or null.'],
                 'metadata' => [
                     'type' => 'object',
                     'properties' => [
@@ -51,7 +53,7 @@ class ProductImageAnalysisDefinition
                         'barcode' => $nullableString,
                         'flavor' => $nullableString + ['description' => 'Visible flavor in English.'],
                         'packaging' => $nullableString + ['description' => 'Visible packaging type in English.'],
-                        'pack_quantity' => $nullableString,
+                        'pack_quantity' => $nullableString + ['description' => 'Explicit number of sellable packages per wholesale case, as an integer string, or null.'],
                         'description' => $nullableString + ['description' => 'Accurate English description based only on visible product information.'],
                     ],
                     'required' => ['detected_text', 'sku', 'barcode', 'flavor', 'packaging', 'pack_quantity', 'description', 'requires_translation'],

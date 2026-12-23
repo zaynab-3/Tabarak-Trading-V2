@@ -6,6 +6,8 @@ use App\DTOs\ProductData;
 use App\Enums\ProductStatus;
 use App\Models\ImportItem;
 use App\Models\Product;
+use App\Support\ProductCaseQuantity;
+use App\Support\ProductNetWeight;
 use Illuminate\Support\Str;
 
 class ImportProductDataFactory
@@ -16,11 +18,17 @@ class ImportProductDataFactory
     public function make(ImportItem $item, array $overrides = []): ProductData
     {
         $metadata = $item->suggested_metadata ?? [];
-        [$weightValue, $weightUnit] = $this->weight($item->suggested_weight);
+        [$weightValue, $weightUnit] = ProductNetWeight::parse($item->suggested_weight);
+
+        // A manual correction replaces the whole pair, including deliberate clearing.
+        if (array_key_exists('weight_value', $overrides) || array_key_exists('weight_unit', $overrides)) {
+            $weightValue = $overrides['weight_value'] ?? null;
+            $weightUnit = $overrides['weight_unit'] ?? null;
+        }
 
         $packQuantity = array_key_exists('pack_quantity', $overrides)
             ? $overrides['pack_quantity']
-            : $this->integer($metadata['pack_quantity'] ?? null);
+            : ProductCaseQuantity::parse($metadata['pack_quantity'] ?? null);
 
         $brandName = array_key_exists('brand', $overrides)
             ? (filled($overrides['brand']) ? trim((string) $overrides['brand']) : null)
@@ -43,8 +51,8 @@ class ImportProductDataFactory
             'description' => array_key_exists('description', $overrides)
                 ? $overrides['description']
                 : null,
-            'weight_value' => array_key_exists('weight_value', $overrides) ? $overrides['weight_value'] : $weightValue,
-            'weight_unit' => array_key_exists('weight_unit', $overrides) ? $overrides['weight_unit'] : $weightUnit,
+            'weight_value' => $weightValue,
+            'weight_unit' => $weightUnit,
             'unit_price' => $overrides['unit_price'] ?? null,
             'pack_quantity' => $packQuantity,
             'allows_open_quantity' => (bool) ($overrides['allows_open_quantity'] ?? false),
@@ -52,21 +60,6 @@ class ImportProductDataFactory
             'status' => ProductStatus::Published->value,
             'is_featured' => false,
         ]);
-    }
-
-    /** @return array{0: float|null, 1: string|null} */
-    private function weight(?string $weight): array
-    {
-        if (! preg_match('/(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|oz)\b/i', (string) $weight, $matches)) {
-            return [null, null];
-        }
-
-        return [(float) str_replace(',', '.', $matches[1]), strtolower($matches[2])];
-    }
-
-    private function integer(mixed $value): ?int
-    {
-        return preg_match('/\d+/', (string) $value, $matches) ? (int) $matches[0] : null;
     }
 
     private function availableSku(mixed $value): ?string

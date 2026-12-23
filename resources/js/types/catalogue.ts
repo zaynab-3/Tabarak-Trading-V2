@@ -101,6 +101,9 @@ export interface ImportItem {
     suggested_brand: string | null;
     suggested_category: string | null;
     suggested_weight: string | null;
+    suggested_weight_value: number | null;
+    suggested_weight_unit: string | null;
+    suggested_case_quantity: number | null;
     confidence: string | null;
     warnings: string[] | null;
     suggested_metadata: Record<string, string | null> | null;

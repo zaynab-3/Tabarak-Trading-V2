@@ -26,26 +26,18 @@ const canDelete = computed(
     () => ['review', 'failed'].includes(props.item.status) && !props.item.approved_product_id,
 );
 
-const detectedPackQuantity = () => {
-    const value = props.item.suggested_metadata?.pack_quantity;
-    const match = String(value ?? '').match(/\d+/);
-
-    return match ? Number(match[0]) : '';
-};
-
 const suggestedFormValues = () => {
     const metadata = props.item.suggested_metadata;
-    const weight = (props.item.suggested_weight ?? '').match(/(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|oz)\b/i);
     return {
         name: props.item.suggested_name ?? '',
         brand: props.item.suggested_brand ?? '',
         category_id: matchedCategory.value?.id ?? '',
-        pack_quantity: detectedPackQuantity(),
+        pack_quantity: props.item.suggested_case_quantity ?? '',
         sku: metadata?.sku ?? '',
         short_description: metadata?.description?.slice(0, 500) ?? '',
         description: '',
-        weight_value: weight ? Number(weight[1].replace(',', '.')) : '',
-        weight_unit: weight?.[2]?.toLowerCase() ?? '',
+        weight_value: props.item.suggested_weight_value ?? '',
+        weight_unit: props.item.suggested_weight_unit ?? '',
     };
 };
 
@@ -61,7 +53,12 @@ watch(() => props.quantityCommand?.revision, () => {
 // Update fields that still contain the previous AI suggestion as results arrive.
 // A price or manually corrected field never prevents other suggestions from loading.
 watch(suggestedFormValues, (next, previous) => {
+    if (form.weight_value === previous.weight_value && form.weight_unit === previous.weight_unit) {
+        form.weight_value = next.weight_value;
+        form.weight_unit = next.weight_unit;
+    }
     for (const key of Object.keys(next) as (keyof typeof next)[]) {
+        if (key === 'weight_value' || key === 'weight_unit') continue;
         if (form[key] === previous[key]) Object.assign(form, { [key]: next[key] });
     }
 });
@@ -70,10 +67,21 @@ const priceValid = computed(() => /^\d+(?:\.\d{1,2})?$/.test(String(form.unit_pr
     && Number(form.unit_price) >= 0.01 && Number(form.unit_price) <= 9999999999.99);
 const priceMissing = computed(() => String(form.unit_price).trim() === '');
 const priceAcceptable = computed(() => priceMissing.value || priceValid.value);
+const weightAcceptable = computed(() => {
+    const value = String(form.weight_value).trim();
+    const unit = form.weight_unit;
+    return (!value && !unit) || (!!unit && /^\d+(?:\.\d{1,2})?$/.test(value)
+        && Number(value) >= 0.01 && Number(value) <= 99999999.99);
+});
+const caseAcceptable = computed(() => String(form.pack_quantity).trim() === ''
+    || (/^\d+$/.test(String(form.pack_quantity)) && Number(form.pack_quantity) >= 1 && Number(form.pack_quantity) <= 100000));
+const detailsAcceptable = computed(() => weightAcceptable.value && caseAcceptable.value);
+const ambiguousWeight = computed(() => !!props.item.suggested_weight && props.item.suggested_weight_value == null && form.weight_value === '');
+const ambiguousCase = computed(() => !!props.item.suggested_metadata?.pack_quantity && props.item.suggested_case_quantity == null && form.pack_quantity === '');
 const deleteForm = useForm({});
 const canQuickPublish = computed(() => canReview.value && !!form.name.trim());
 const rowCategory = computed(() => props.categories.find(category => category.id === Number(form.category_id))?.name ?? 'Uncategorized');
-const draft = computed<ImportPublishDraft | null>(() => canQuickPublish.value && priceAcceptable.value && !form.processing && !deleteForm.processing ? { id: props.item.id, ...form.data() } : null);
+const draft = computed<ImportPublishDraft | null>(() => canQuickPublish.value && priceAcceptable.value && detailsAcceptable.value && !form.processing && !deleteForm.processing ? { id: props.item.id, ...form.data() } : null);
 watch(draft, (value) => emit('draft', props.item.id, value), { immediate: true });
 watch(() => form.processing || deleteForm.processing, value => emit('busy', props.item.id, value));
 onBeforeUnmount(() => emit('busy', props.item.id, false));
@@ -105,7 +113,7 @@ const closeReview = () => {
 };
 
 const publish = () => {
-    if (!canReview.value || form.processing || deleteForm.processing || props.batchBusy || !form.name.trim() || !priceAcceptable.value) return;
+    if (!canReview.value || form.processing || deleteForm.processing || props.batchBusy || !form.name.trim() || !priceAcceptable.value || !detailsAcceptable.value) return;
     form.post(
         route('admin.imports.items.publish.store', [props.item.import_batch_id, props.item.id]),
         { preserveScroll: true, onSuccess: () => reviewDialog.value?.close(), onError: () => openReview() },
@@ -151,10 +159,10 @@ const confidenceLabel = (confidence: string | null) => {
                 <span v-if="confidenceLabel(item.confidence)" class="text-[11px] font-semibold text-slate-500">{{ confidenceLabel(item.confidence) }}</span>
             </div>
             <h2 class="mt-1 break-words text-sm font-bold leading-5 text-tabarak-ink">{{ (item.status === 'approved' ? item.approved_product?.name : form.name) || item.suggested_name || (['pending', 'processing'].includes(item.status) ? 'Analyzing product…' : 'Needs manual identification') }}</h2>
-            <p class="mt-0.5 break-words text-xs text-slate-500">{{ [form.brand, rowCategory, form.weight_value !== '' ? String(form.weight_value) + form.weight_unit : null, item.suggested_metadata?.flavor].filter(Boolean).join(' · ') }}</p>
-            <button v-if="canReview && (!form.name.trim() || !form.category_id || item.warnings?.length)" type="button" class="mt-1 flex max-w-full items-center gap-1 text-left text-[11px] font-semibold text-tabarak-orange" :disabled="batchBusy" @click="openReview">
+            <p class="mt-0.5 break-words text-xs text-slate-500">{{ [form.brand, rowCategory, form.weight_value !== '' && form.weight_unit ? String(form.weight_value) + ' ' + form.weight_unit : null, form.pack_quantity ? `case of ${form.pack_quantity}` : null, item.suggested_metadata?.flavor].filter(Boolean).join(' · ') }}</p>
+            <button v-if="canReview && (!form.name.trim() || !form.category_id || item.warnings?.length || ambiguousWeight || ambiguousCase)" type="button" class="mt-1 flex max-w-full items-center gap-1 text-left text-[11px] font-semibold text-tabarak-orange" :disabled="batchBusy" @click="openReview">
                 <AlertTriangle class="size-3 shrink-0" />
-                <span class="truncate">{{ !form.name.trim() ? 'Name required' : !form.category_id ? 'Category not matched' : (item.warnings?.length || 0) + ' analysis warning(s)' }}</span>
+                <span class="truncate">{{ !form.name.trim() ? 'Name required' : !form.category_id ? 'Category not matched' : ambiguousWeight ? 'Verify detected net weight' : ambiguousCase ? 'Verify detected case quantity' : (item.warnings?.length || 0) + ' analysis warning(s)' }}</span>
             </button>
         </div>
         <div v-if="canReview" class="import-price min-w-0 space-y-1">
@@ -170,6 +178,7 @@ const confidenceLabel = (confidence: string | null) => {
             </label>
             <p v-if="form.errors.unit_price" class="text-xs text-red-600">{{ form.errors.unit_price }}</p>
             <p v-else-if="!priceAcceptable" class="text-xs text-red-600">Enter a valid positive price.</p>
+            <button v-if="!detailsAcceptable" class="text-left text-xs font-semibold text-red-600" type="button" @click="openReview">Check net weight and units per case</button>
         </div>
         <div v-else class="import-price text-sm font-semibold text-slate-500">
             <span v-if="item.approved_product?.status === 'published' && item.approved_product.unit_price === null" class="text-xs font-semibold text-tabarak-orange">Missing price</span>
@@ -177,7 +186,7 @@ const confidenceLabel = (confidence: string | null) => {
         </div>
         <div class="import-actions flex flex-wrap items-center justify-end gap-1.5">
             <button v-if="canReview" type="button" class="btn-secondary !min-h-9 !px-3 !py-1 text-xs" :disabled="form.processing || deleteForm.processing || batchBusy" @click="openReview"><Pencil class="size-3.5" /> Review</button>
-            <button v-if="canQuickPublish" type="button" class="btn-primary !min-h-9 !px-3 !py-1 text-xs" :disabled="!priceAcceptable || form.processing || deleteForm.processing || batchBusy" @click="publish"><Send class="size-3.5" /> {{ form.processing ? 'Saving…' : 'Publish' }}</button>
+            <button v-if="canQuickPublish" type="button" class="btn-primary !min-h-9 !px-3 !py-1 text-xs" :disabled="!priceAcceptable || !detailsAcceptable || form.processing || deleteForm.processing || batchBusy" @click="publish"><Send class="size-3.5" /> {{ form.processing ? 'Saving…' : 'Publish' }}</button>
             <button v-if="canDelete" type="button" class="import-delete grid size-9 place-items-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50" :disabled="deleteForm.processing || form.processing || batchBusy" :aria-label="'Delete item ' + item.id" title="Delete item" @click="confirmingDelete = true"><Trash2 class="size-4" /></button>
             <Link v-if="item.status === 'approved' && item.approved_product" :href="route('admin.products.edit', item.approved_product.slug)" class="btn-secondary !min-h-9 !px-3 !py-1 text-xs">Edit <ExternalLink class="size-3.5" /></Link>
         </div>
@@ -290,18 +299,19 @@ const confidenceLabel = (confidence: string | null) => {
                             <div class="grid grid-cols-2 gap-3">
                                 <label class="block">
                                     <span class="field-label">Net weight</span>
-                                    <input v-model="form.weight_value" class="field-input" type="number" min="0" max="99999999.99" step="any" placeholder="Optional" />
+                                    <input v-model="form.weight_value" class="field-input" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="Optional" />
                                     <span v-if="form.errors.weight_value" class="mt-1 block text-xs text-red-600">{{ form.errors.weight_value }}</span>
                                 </label>
                                 <label class="block">
                                     <span class="field-label">Weight unit</span>
                                     <select v-model="form.weight_unit" class="field-input">
                                         <option value="">Select unit</option>
-                                        <option v-for="unit in ['g', 'kg', 'ml', 'l', 'oz']" :key="unit" :value="unit">{{ unit }}</option>
+                                        <option v-for="unit in ['g', 'kg', 'ml', 'l', 'oz', 'fl oz', 'lb']" :key="unit" :value="unit">{{ unit }}</option>
                                     </select>
                                     <span v-if="form.errors.weight_unit" class="mt-1 block text-xs text-red-600">{{ form.errors.weight_unit }}</span>
                                 </label>
                             </div>
+                            <p v-if="!weightAcceptable" class="text-xs font-semibold text-red-600">Enter a positive net weight with its unit, or leave both empty.</p>
                             <label class="block">
                                 <span class="field-label">Short description</span>
                                 <textarea v-model="form.short_description" class="field-input min-h-24" maxlength="500" placeholder="Optional"></textarea>
@@ -316,7 +326,7 @@ const confidenceLabel = (confidence: string | null) => {
 
                             <div class="grid grid-cols-[1fr_auto] gap-3">
                                 <label class="block">
-                                    <span class="field-label">Pack quantity</span>
+                                    <span class="field-label">Units per case</span>
                                     <input
                                         v-model="form.pack_quantity"
                                         class="field-input"
@@ -326,6 +336,7 @@ const confidenceLabel = (confidence: string | null) => {
                                         placeholder="Optional"
                                     />
                                     <span v-if="form.errors.pack_quantity" class="mt-1 block text-xs text-red-600">{{ form.errors.pack_quantity }}</span>
+                                    <span v-else-if="!caseAcceptable" class="mt-1 block text-xs text-red-600">Enter a whole case count between 1 and 100,000.</span>
                                 </label>
 
                                 <label class="flex items-end gap-2 pb-3 text-xs font-bold text-tabarak-ink">
@@ -343,7 +354,7 @@ const confidenceLabel = (confidence: string | null) => {
                 </div>
                 <footer class="flex flex-wrap items-center justify-end gap-2 border-t border-tabarak-line bg-white px-5 py-3 sm:px-6">
                     <button class="btn-secondary flex-1 sm:flex-none" type="button" :disabled="form.processing" @click="closeReview">Keep edits</button>
-                    <button class="btn-primary flex-1 sm:flex-none" type="submit" :form="`import-review-form-${item.id}`" :disabled="form.processing || deleteForm.processing || !form.name.trim() || !priceAcceptable">
+                    <button class="btn-primary flex-1 sm:flex-none" type="submit" :form="`import-review-form-${item.id}`" :disabled="form.processing || deleteForm.processing || !form.name.trim() || !priceAcceptable || !detailsAcceptable">
                         <Send class="size-4" />
                         {{ form.processing ? 'Publishing…' : 'Publish to shop' }}
                     </button>

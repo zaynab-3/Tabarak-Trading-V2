@@ -181,6 +181,41 @@ class ImportItemReviewTest extends TestCase
         $this->assertSame(ImportItemStatus::Approved, $item->fresh()->status);
     }
 
+    public function test_import_review_and_automatic_publication_share_net_weight_and_case_parsing(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->admin()->create();
+        $response = $this->actingAs($admin)->post(route('admin.imports.store'), [
+            'name' => 'Net weight test',
+            'images' => [UploadedFile::fake()->image('beverage.jpg')],
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $batch = ImportBatch::query()->findOrFail($response->json('batch_id'));
+        $item = $batch->items()->firstOrFail();
+        $item->update([
+            'status' => ImportItemStatus::Review,
+            'suggested_name' => 'Beverage',
+            'suggested_weight' => '12 fl oz',
+            'suggested_metadata' => ['pack_quantity' => '24 count'],
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.imports.show', $batch))
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->component('Admin/Imports/Show')
+                ->where('batch.items.0.suggested_weight_value', 12)
+                ->where('batch.items.0.suggested_weight_unit', 'fl oz')
+                ->where('batch.items.0.suggested_case_quantity', 24));
+
+        $url = route('admin.imports.items.publish.store', [$batch->id, $item->id]);
+        $payload = ['name' => 'Beverage', 'allows_open_quantity' => true];
+        $this->actingAs($admin)->post($url, $payload + ['weight_value' => 12])->assertSessionHasErrors('weight_unit');
+        $this->actingAs($admin)->post($url, $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('products', [
+            'name' => 'Beverage', 'weight_value' => 12, 'weight_unit' => 'fl oz',
+            'pack_quantity' => 24, 'allows_open_quantity' => true,
+        ]);
+    }
+
     public function test_priced_batch_publishes_individual_prices_and_leaves_unpriced_items(): void
     {
         Queue::fake();

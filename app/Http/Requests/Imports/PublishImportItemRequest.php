@@ -24,7 +24,7 @@ class PublishImportItemRequest extends FormRequest
             'sku' => ['nullable', 'string', 'max:100', Rule::unique('products', 'sku')],
             'short_description' => ['nullable', 'string', 'max:500'],
             'description' => ['nullable', 'string', 'max:10000'],
-            'weight_value' => ['nullable', 'numeric', 'min:0', 'max:99999999.99', 'required_with:weight_unit'],
+            'weight_value' => ['nullable', 'numeric', 'min:0.01', 'max:99999999.99', 'decimal:0,2', 'required_with:weight_unit'],
             'weight_unit' => ['nullable', Rule::enum(WeightUnit::class), 'required_with:weight_value'],
             'allows_open_quantity' => ['required', 'boolean'],
         ];

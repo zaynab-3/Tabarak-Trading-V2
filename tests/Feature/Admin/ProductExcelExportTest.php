@@ -94,6 +94,26 @@ class ProductExcelExportTest extends TestCase
         $this->assertSame(1, $empty->query('//s:sheetData/s:row')->length);
     }
 
+    public function test_export_includes_net_weight_and_case_count_for_open_quantity_products(): void
+    {
+        $admin = User::factory()->admin()->create();
+        Product::factory()->create([
+            'name' => 'Loacker Classic', 'weight_value' => 175, 'weight_unit' => 'g',
+            'pack_quantity' => 18, 'allows_open_quantity' => true,
+        ]);
+        Product::factory()->create([
+            'name' => 'Unknown weight', 'weight_value' => null, 'weight_unit' => null,
+            'pack_quantity' => null, 'allows_open_quantity' => true,
+        ]);
+
+        $sheet = $this->worksheet($this->actingAs($admin)->get(route('admin.products.export', [
+            'scope' => 'all', 'columns' => ['name', 'weight', 'pack_quantity'],
+        ]))->assertOk()->assertDownload());
+        $this->assertSame('175 g', $sheet->evaluate('string(//s:c[@r="B2"]/s:is/s:t)'));
+        $this->assertSame('18', $sheet->evaluate('string(//s:c[@r="C2"]/s:v)'));
+        $this->assertSame('', $sheet->evaluate('string(//s:c[@r="B3"]/s:is/s:t)'));
+    }
+
     public function test_export_requires_admin_and_valid_columns(): void
     {
         $url = route('admin.products.export', ['scope' => 'all', 'columns' => ['name']]);

@@ -14,9 +14,14 @@ export const humanFileSize = (bytes = 0): string => {
 };
 
 export const productPackLabel = (product: { weight_value: string | number | null; weight_unit: string | null; pack_quantity: number | null; allows_open_quantity?: boolean }): string => {
-    const weight = product.weight_value && product.weight_unit ? `${Number(product.weight_value).toLocaleString()} ${product.weight_unit}` : null;
-    const quantity = product.allows_open_quantity ? 'Open quantity' : product.pack_quantity ? `case of ${product.pack_quantity}` : null;
-    return [weight, quantity].filter(Boolean).join(' · ') || 'Wholesale format';
+    const value = Number(product.weight_value);
+    const unit = product.weight_unit;
+    const weight = Number.isFinite(value) && value > 0 && unit && ['g', 'kg', 'ml', 'l', 'oz', 'fl oz', 'lb'].includes(unit)
+        ? `${value.toLocaleString('en-US', { maximumFractionDigits: 2, useGrouping: false })} ${unit}`
+        : null;
+    const caseQuantity = product.pack_quantity ? `case of ${product.pack_quantity}` : null;
+    const quantity = product.allows_open_quantity ? 'Open quantity' : null;
+    return [weight, caseQuantity, quantity].filter(Boolean).join(' · ') || 'Wholesale format';
 };
 
 export const initials = (value: string): string => value.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();

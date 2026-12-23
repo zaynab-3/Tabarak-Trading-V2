@@ -43,6 +43,43 @@ class ProductManagementTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->component('Admin/Products/Index')->has('products.data', 1)->where('products.data.0.name', 'Coffee Beans'));
     }
 
+    public function test_net_weight_requires_a_valid_pair_and_is_saved_without_reordering_the_product(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $payload = ['name' => 'Loacker Classic', 'status' => 'published', 'allows_open_quantity' => true, 'pack_quantity' => 18];
+
+        foreach ([
+            [['weight_value' => 175], 'weight_unit'],
+            [['weight_unit' => 'g'], 'weight_value'],
+            [['weight_value' => 0, 'weight_unit' => 'g'], 'weight_value'],
+            [['weight_value' => '1.234', 'weight_unit' => 'kg'], 'weight_value'],
+        ] as [$fields, $error]) {
+            $this->actingAs($admin)->post(route('admin.products.store'), $payload + $fields)
+                ->assertSessionHasErrors($error);
+        }
+
+        $this->actingAs($admin)->post(route('admin.products.store'), $payload + ['weight_value' => 175, 'weight_unit' => 'g'])
+            ->assertSessionHasNoErrors();
+        $product = Product::query()->where('name', 'Loacker Classic')->firstOrFail();
+        $this->assertSame('175.00', $product->weight_value);
+        $this->assertSame('g', $product->weight_unit);
+        $this->assertSame('175 g · case of 18 · Open quantity', \App\Support\ProductPackLabel::for($product));
+
+        $product->update(['published_at' => now()->subDays(2)]);
+        $publishedAt = $product->fresh()->published_at;
+        $this->actingAs($admin)->put(route('admin.products.update', $product), $payload + ['weight_value' => '6.25', 'weight_unit' => 'oz'])
+            ->assertSessionHasNoErrors();
+        $product->refresh();
+        $this->assertSame('6.25', $product->weight_value);
+        $this->assertSame('oz', $product->weight_unit);
+        $this->assertTrue($publishedAt->equalTo($product->published_at));
+
+        $this->actingAs($admin)->put(route('admin.products.update', $product), $payload + ['weight_value' => null, 'weight_unit' => null])
+            ->assertSessionHasNoErrors();
+        $this->assertNull($product->fresh()->weight_value);
+        $this->assertNull($product->fresh()->weight_unit);
+    }
+
     public function test_regular_user_cannot_create_a_product(): void
     {
         $this->actingAs(User::factory()->create())

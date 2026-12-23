@@ -3,6 +3,7 @@
 namespace App\Services\Products;
 
 use App\Models\Product;
+use App\Support\ProductNetWeight;
 use Illuminate\Database\Eloquent\Builder;
 use RuntimeException;
 use Throwable;
@@ -159,7 +160,7 @@ class ProductExcelExport
         return match ($key) {
             'category' => $product->category?->name,
             'brand' => $product->brand?->name,
-            'weight' => $product->weight_value === null ? null : trim(rtrim(rtrim((string) $product->weight_value, '0'), '.').' '.$product->weight_unit),
+            'weight' => ProductNetWeight::label($product->weight_value, $product->weight_unit),
             'open_quantity' => $product->allows_open_quantity ? 'Yes' : 'No',
             'stock_quantity' => $product->allows_open_quantity ? null : $product->stock_quantity,
             'featured' => $product->is_featured ? 'Yes' : 'No',

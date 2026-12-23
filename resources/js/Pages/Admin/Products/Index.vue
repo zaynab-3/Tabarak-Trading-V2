@@ -84,6 +84,7 @@ const restore = (product: Product) => router.patch(route('admin.products.restore
                                     <p class="line-clamp-2 font-bold leading-5 text-tabarak-ink">{{ product.name }}</p>
                                     <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
                                         <span>{{ product.sku || 'No SKU' }}</span>
+                                        <span class="basis-full xl:hidden">{{ productPackLabel(product) }}</span>
                                         <span v-if="product.is_featured" class="rounded bg-[#FFF0E8] px-1.5 py-0.5 font-bold text-tabarak-orange">Featured</span>
                                     </div>
                                 </div>

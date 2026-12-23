@@ -9,4 +9,6 @@ enum WeightUnit: string
     case Millilitre = 'ml';
     case Litre = 'l';
     case Ounce = 'oz';
+    case FluidOunce = 'fl oz';
+    case Pound = 'lb';
 }

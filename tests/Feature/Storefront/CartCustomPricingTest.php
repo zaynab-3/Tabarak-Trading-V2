@@ -132,7 +132,7 @@ class CartCustomPricingTest extends TestCase
         $response = $this->actingAs($admin)->post(route('orders.store'), [
             'customer_name' => 'Wholesale Market Inc',
             'customer_phone' => '+1 (202) 555 0199',
-            'customer_address' => '123 Market St, Suite 400, Chicago, IL 60601',
+            'billing_address' => '123 Market St, Suite 400, Chicago, IL 60601',
         ]);
 
         $response->assertRedirect();
@@ -140,7 +140,7 @@ class CartCustomPricingTest extends TestCase
         $this->assertDatabaseHas('orders', [
             'customer_name' => 'Wholesale Market Inc',
             'customer_phone' => '+12025550199',
-            'customer_address' => '123 Market St, Suite 400, Chicago, IL 60601',
+            'billing_address' => '123 Market St, Suite 400, Chicago, IL 60601',
             'subtotal' => '70.00',
             'total' => '70.00',
         ]);
@@ -153,7 +153,7 @@ class CartCustomPricingTest extends TestCase
         ]);
     }
 
-    public function test_order_placement_requires_customer_address(): void
+    public function test_order_placement_requires_billing_address(): void
     {
         $admin = User::factory()->admin()->create();
         $product = Product::factory()->create([
@@ -168,10 +168,10 @@ class CartCustomPricingTest extends TestCase
         $response = $this->actingAs($admin)->post(route('orders.store'), [
             'customer_name' => 'Wholesale Market Inc',
             'customer_phone' => '+1 (202) 555 0199',
-            'customer_address' => '',
+            'billing_address' => '',
         ]);
 
-        $response->assertSessionHasErrors(['customer_address']);
+        $response->assertSessionHasErrors(['billing_address']);
         $this->assertDatabaseCount('orders', 0);
     }
 }

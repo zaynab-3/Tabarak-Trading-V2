@@ -28,7 +28,7 @@ class CartService
         $cart = $this->raw();
         $existing = $cart[$product->id] ?? null;
         $existingQuantity = $existing['quantity'] ?? 0;
-        $newQuantity = min(999, $existingQuantity + $quantity);
+        $newQuantity = $existingQuantity + $quantity;
         $this->inventory->assertAvailable($product, $newQuantity);
 
         $customPrice = $customUnitPriceCents !== null && $customUnitPriceCents > 0
@@ -195,3 +195,4 @@ class CartService
         $this->inventory->assertAvailable($product, 1);
     }
 }
+

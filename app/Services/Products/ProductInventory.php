@@ -14,11 +14,17 @@ class ProductInventory
 
     public function maximumOrderQuantity(Product $product): int
     {
-        return $this->tracks($product) ? max(0, (int) $product->stock_quantity) : 999;
+        return $this->tracks($product) ? min(999, max(0, (int) $product->stock_quantity)) : 999;
     }
 
     public function assertAvailable(Product $product, int $quantity): void
     {
+        if ($quantity > 999) {
+            throw ValidationException::withMessages([
+                'cart' => 'The maximum per product is 999 units.',
+            ]);
+        }
+
         if ($quantity > $this->maximumOrderQuantity($product)) {
             throw ValidationException::withMessages([
                 'cart' => $product->stock_quantity === 0

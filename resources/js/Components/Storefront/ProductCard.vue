@@ -37,9 +37,9 @@ defineProps<{ product: Product }>();
                     <p v-if="product.unit_price" class="text-base font-extrabold tracking-[-0.02em] text-tabarak-ink sm:text-lg">{{ formatMoney(product.unit_price) }}</p>
                     <span v-else class="text-xs font-bold text-slate-400">Ask for price</span>
                 </div>
-                <AddToCartButton v-if="product.unit_price && product.is_available" :product="product" compact />
-                <span v-else-if="product.unit_price" class="text-[10px] font-bold text-slate-400">Out of stock</span>
+                <span v-if="product.unit_price && !product.is_available" class="text-[10px] font-bold text-slate-400">Out of stock</span>
             </div>
+            <AddToCartButton v-if="product.unit_price && product.is_available" :product="product" compact class="mt-2" />
         </div>
     </article>
 </template>

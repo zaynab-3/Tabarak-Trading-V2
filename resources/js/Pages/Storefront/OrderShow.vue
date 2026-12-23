@@ -7,8 +7,7 @@ import StorefrontLayout from '@/Layouts/StorefrontLayout.vue';
 import type { Order } from '@/types/orders';
 import { formatDateTime } from '@/Utils/format';
 
-const props = defineProps<{ order: Order }>();
-const printInvoice = () => window.open(route('orders.invoice', props.order.public_token), '_blank', 'noopener,noreferrer');
+defineProps<{ order: Order }>();
 </script>
 
 <template>
@@ -25,8 +24,9 @@ const printInvoice = () => window.open(route('orders.invoice', props.order.publi
                     </div>
                 </div>
                 <div class="mt-5 flex flex-wrap gap-2 md:mt-0">
-                    <button type="button" class="btn-secondary" @click="printInvoice"><Printer class="size-4" /> Print invoice</button>
-                    <a :href="route('orders.invoice', order.public_token)" class="btn-primary"><Download class="size-4" /> Download PDF</a>
+                    <a :href="route('orders.receipt', order.public_token)" class="btn-primary"><Printer class="size-4" /> Print receipt</a>
+                    <a :href="route('orders.invoice', { order: order.public_token, inline: 1 })" target="_blank" rel="noopener noreferrer" class="btn-secondary">Print full invoice</a>
+                    <a :href="route('orders.invoice', order.public_token)" class="btn-secondary"><Download class="size-4" /> Download PDF</a>
                 </div>
             </section>
 

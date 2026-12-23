@@ -6,39 +6,25 @@ import CartLineItem from '@/Components/Storefront/CartLineItem.vue';
 import CheckoutCustomerForm from '@/Components/Storefront/CheckoutCustomerForm.vue';
 import OrderTotals from '@/Components/Orders/OrderTotals.vue';
 import StorefrontLayout from '@/Layouts/StorefrontLayout.vue';
-import type { CartItem, CartSummary } from '@/types/orders';
+import type { CartSummary } from '@/types/orders';
 import { useStorefrontCart } from '@/Composables/useStorefrontCart';
 
 const props = defineProps<{ cart: CartSummary }>();
 const checkoutOpen = ref(false);
 const localCart = ref<CartSummary>({ ...props.cart, items: props.cart.items.map((item) => ({ ...item })) });
-const { syncCart } = useStorefrontCart();
+const { syncCart, pendingMutations } = useStorefrontCart();
 
 watch(() => props.cart, (cart) => {
     localCart.value = { ...cart, items: cart.items.map((item) => ({ ...item })) };
 }, { deep: true });
-
-const recalcOptimistic = () => {
-    const subtotal = localCart.value.items.reduce((sum, item) => sum + Math.round(Number(item.line_total) * 100), 0);
-    localCart.value.subtotal = (subtotal / 100).toFixed(2);
-    localCart.value.item_count = localCart.value.items.reduce((sum, item) => sum + item.quantity, 0);
-    syncCart(localCart.value);
-};
-
-const handleItemUpdate = (updated: CartItem) => {
-    const index = localCart.value.items.findIndex((item) => item.product.id === updated.product.id);
-    if (index >= 0) localCart.value.items[index] = { ...updated };
-    recalcOptimistic();
-};
 
 const handleSynced = (cart: CartSummary) => {
     localCart.value = { ...cart, items: cart.items.map((item) => ({ ...item })) };
     syncCart(cart);
 };
 
-const handleRemove = (productId: number) => {
-    localCart.value.items = localCart.value.items.filter((item) => item.product.id !== productId);
-    recalcOptimistic();
+const openCheckout = () => {
+    if (pendingMutations.value === 0) checkoutOpen.value = true;
 };
 </script>
 
@@ -68,15 +54,13 @@ const handleRemove = (productId: number) => {
                         v-for="item in localCart.items"
                         :key="item.product.id"
                         :item="item"
-                        @update:item="handleItemUpdate"
                         @synced="handleSynced"
-                        @remove="handleRemove"
                     />
                 </section>
 
                 <aside class="space-y-3 lg:sticky lg:top-24">
                     <OrderTotals :subtotal="localCart.subtotal" :total="localCart.subtotal" />
-                    <button type="button" class="btn-primary w-full" @click="checkoutOpen = true">Checkout</button>
+                    <button type="button" class="btn-primary w-full" :disabled="pendingMutations > 0" @click="openCheckout">{{ pendingMutations > 0 ? 'Saving cart…' : 'Checkout' }}</button>
                     <p class="px-3 text-center text-[11px] font-semibold leading-5 text-slate-400">Customer, billing and delivery details are completed at checkout.</p>
                 </aside>
             </div>

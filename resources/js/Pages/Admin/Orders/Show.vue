@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, Check, Download, Save, Trash2 } from '@lucide/vue';
+import { ArrowLeft, Check, Download, Printer, Save, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
 import DeleteOrderDialog from '@/Components/Admin/DeleteOrderDialog.vue';
 import PageHeader from '@/Components/Admin/PageHeader.vue';
@@ -43,7 +43,11 @@ const saveInvoiceDetails = () => {
     <AdminLayout>
         <PageHeader eyebrow="Order details" :title="order.order_number" :description="`Submitted ${formatDateTime(order.submitted_at)}`">
             <Link :href="route('admin.orders.index')" class="btn-secondary"><ArrowLeft class="size-4" /> All orders</Link>
-            <a :href="route('orders.invoice', order.public_token)" class="btn-secondary"><Download class="size-4" /> PDF invoice</a>
+            <template v-if="!invoiceForm.isDirty && !invoiceForm.processing">
+                <a :href="route('orders.receipt', order.public_token)" class="btn-secondary"><Printer class="size-4" /> Print receipt</a>
+                <a :href="route('orders.invoice', order.public_token)" class="btn-secondary"><Download class="size-4" /> PDF invoice</a>
+            </template>
+            <span v-else class="text-xs font-semibold text-amber-700">Save invoice details before printing.</span>
             <button v-if="order.status !== 'completed'" class="btn-primary" type="button" @click="complete"><Check class="size-4" /> Mark completed</button>
             <button class="btn-danger" type="button" @click="confirmingDelete = true"><Trash2 class="size-4" /> Delete</button>
         </PageHeader>
